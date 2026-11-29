@@ -7,12 +7,12 @@ function inline(svg: string): string {
   return svg.replace(/ (width|height)="\d+"/g, "").replace("<svg", '<svg width="1em" height="1em" fill="currentColor"');
 }
 
-function MaterialIcon({ svg }: { svg: string }) {
-  return <span style={{ display: "inline-flex" }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: inline(svg) }} />;
+function MaterialIcon({ svg, color }: { svg: string; color?: string }) {
+  return <span style={{ display: "inline-flex", color }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: inline(svg) }} />;
 }
 
-// Plugin list icon.
-export const StreamIcon = () => <MaterialIcon svg={brightnessHighSvg} />;
+// Plugin list icon, in the same blue as the HDR badge in the panel header.
+export const StreamIcon = () => <MaterialIcon svg={brightnessHighSvg} color="#1a9fff" />;
 export const InfoIcon = () => <MaterialIcon svg={infoSvg} />;
 // Material Icons has no brand logos, so the GitHub mark is the one icon that is not a Material icon.
 // It is the Octicons "mark-github" shape (MIT), sized like the text around it.

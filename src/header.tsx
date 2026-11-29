@@ -14,7 +14,12 @@ export function TitleView() {
       {streaming && (
         <span
           style={{
-            padding: "2px 8px",
+            // Steam's title row sets a tall line height and may stretch its children, so the badge fixes its own size.
+            flex: "none",
+            alignSelf: "center",
+            height: "20px",
+            lineHeight: "20px",
+            padding: "0 8px",
             borderRadius: "4px",
             fontSize: "12px",
             fontWeight: 700,
