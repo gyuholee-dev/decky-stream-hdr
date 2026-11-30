@@ -317,14 +317,13 @@ class Controller:
     def stream_info(self) -> Dict[str, Any]:
         """The values of the Analysis Tools rows. The stream's own values are only given while one runs,
         as the logs they come from still hold the previous stream afterwards."""
-        info: Dict[str, Any] = {"colorspace": None, "codec": None, "size": None, "peak": None}
+        info: Dict[str, Any] = {"host_gamut": None, "colorspace": None, "codec": None, "size": None, "peak": None}
         if self.streaming:
             info.update(streaminfo.parse_client_log(streaminfo.read_tail(self.paths.client_log)))
+            info["host_gamut"] = streaminfo.read_host_gamut(self.paths.host_gamut)
             if info["colorspace"] == "HDR10":
                 info["peak"] = self._stream_peak()
         info["visualization"] = self._read_display(self.gs.get_visualization)
-        info["display_hdr"] = self._read_display(self.gs.get_hdr_output)
-        info["input_gain"] = self._read_display(self.gs.get_hdr_input_gain)
         return info
 
     def set_visualization(self, mode: str) -> Dict[str, Any]:

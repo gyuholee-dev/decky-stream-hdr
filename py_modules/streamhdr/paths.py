@@ -10,6 +10,7 @@ SHIM_NAME = "sdl_hdr_shim.so"
 FLAG_NAME = "enabled"
 PAPER_WHITE_NAME = "paper_white"
 STREAM_EVENT_NAME = "stream_event"
+HOST_GAMUT_NAME = "host_gamut"  # written by the injected library
 TEMPLATE_NAME = "streaming_client.sh.tmpl"
 # Where the streaming client writes its own log.
 CLIENT_LOG = "/tmp/streaming_client.log"
@@ -46,6 +47,7 @@ class Paths:
     flag: str
     paper_white: str
     stream_event: str
+    host_gamut: str
     luts_dir: str
     # gamescope's environment file, which tells us how to reach its X server.
     gamescope_env: str
@@ -73,6 +75,7 @@ class Paths:
             flag=os.path.join(data_dir, FLAG_NAME),
             paper_white=os.path.join(data_dir, PAPER_WHITE_NAME),
             stream_event=os.path.join(data_dir, STREAM_EVENT_NAME),
+            host_gamut=os.path.join(data_dir, HOST_GAMUT_NAME),
             luts_dir=os.path.join(data_dir, "luts"),
             gamescope_env="/run/user/%d/gamescope-environment" % uid,
             shim_src=os.path.join(plugin_dir, "bin", SHIM_NAME),

@@ -199,7 +199,7 @@ def is_enabled(paths: Paths) -> bool:
 def uninstall(paths: Paths) -> None:
     """Remove everything this module created."""
     restore(paths)
-    for path in (paths.flag, paths.lsfg_flag, paths.shim, paths.stream_event):
+    for path in (paths.flag, paths.lsfg_flag, paths.shim, paths.stream_event, paths.host_gamut):
         if os.path.exists(path):
             os.remove(path)
 

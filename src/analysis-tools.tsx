@@ -28,7 +28,7 @@ function usePersistentOpen() {
   return [open, toggle] as const;
 }
 
-const UNKNOWN: StreamInfo = { visualization: null, colorspace: null, codec: null, size: null, peak: null, display_hdr: null, input_gain: null };
+const UNKNOWN: StreamInfo = { visualization: null, host_gamut: null, colorspace: null, codec: null, size: null, peak: null };
 
 // The values that only change outside the plugin are read when the section comes into view and when a
 // stream starts or ends; nothing reads them over and over.
@@ -77,11 +77,10 @@ interface Props {
   status: Status;
 }
 
-// The hidden section under the sliders: HDR visualization over the screen, and the plugin's state.
+// The hidden section under the sliders: HDR visualization over the screen, and the stream's properties.
 export function AnalysisTools({ status }: Props) {
   const [open, toggle] = usePersistentOpen();
   const { info, overlay, changeOverlay, changeVisualization } = useOutsideValues(open, status.streaming);
-  const yesNo = (value: boolean) => (value ? strings.valueYes : strings.valueNo);
   // A value that is not known (no stream, or nothing to read it from) is shown as a dash.
   const known = <T,>(value: T | null | undefined, text: (value: T) => string) => (value == null ? "—" : text(value));
   const options: { data: Visualization; label: string }[] = [
@@ -132,16 +131,11 @@ export function AnalysisTools({ status }: Props) {
               />
             </PanelSectionRow>
           )}
-          <StateRow label={strings.stateStreamingLabel} value={yesNo(status.streaming)} />
-          <StateRow label={strings.stateHdrRequestLabel} value={yesNo(status.hdr_active)} />
-          <StateRow label={strings.stateWrapperLabel} value={status.wrapper.wrapped && status.wrapper.enabled ? strings.stateWrapperOn : strings.stateWrapperOff} />
-          <StateRow label={strings.stateColorspaceLabel} value={known(info.colorspace, String)} />
-          <StateRow label={strings.stateCodecLabel} value={known(info.codec, String)} />
-          <StateRow label={strings.stateSizeLabel} value={known(info.size, (size) => size.replace("x", " × "))} />
-          <StateRow label={strings.stateDisplayHdrLabel} value={known(info.display_hdr, (on) => (on ? strings.valueOn : strings.valueOff))} />
-          <StateRow label={strings.stateGainLabel} value={known(info.input_gain, (gain) => `× ${gain.toFixed(2)}`)} />
-          <StateRow label={strings.paperWhiteLabel} value={`${status.paper_white} nits`} />
           <StateRow label={strings.statePeakLabel} value={known(info.peak, (peak) => `${Math.round(peak)} nits`)} />
+          <StateRow label={strings.stateHostGamutLabel} value={known(info.host_gamut, String)} />
+          <StateRow label={strings.stateClientGamutLabel} value={known(info.colorspace, (space) => (space === "HDR10" ? "BT.2020 HDR" : "BT.709 SDR"))} />
+          <StateRow label={strings.stateSizeLabel} value={known(info.size, (size) => size.replace("x", " × "))} />
+          <StateRow label={strings.stateCodecLabel} value={known(info.codec, String)} />
         </>
       )}
     </>

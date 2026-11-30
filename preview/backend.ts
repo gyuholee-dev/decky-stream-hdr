@@ -113,12 +113,11 @@ const handlers: Record<string, (...args: any[]) => PreviewStatus> = {
 let visualization = "off";
 const streamInfo = () => ({
   visualization,
+  host_gamut: state.streaming ? (state.hdr_enabled ? "BT.2020 HDR" : "BT.709 SDR") : null,
   colorspace: state.streaming ? (state.hdr_enabled ? "HDR10" : "sRGB") : null,
   codec: state.streaming ? "PyroWave" : null,
   size: state.streaming ? "1920x1200" : null,
   peak: state.streaming && state.hdr_enabled ? 735 : null,
-  display_hdr: true,
-  input_gain: 3,
 });
 
 export async function call(name: string, args: any[]): Promise<unknown> {

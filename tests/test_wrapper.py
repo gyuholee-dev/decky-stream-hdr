@@ -77,7 +77,7 @@ class FrameGenerationTests(WrapperTestCase):
     def test_no_profile_changes_nothing(self):
         wrapper.install(self.paths)
         wrapper.set_lsfg(self.paths, True)
-        self.assertEqual(self.run_client(""), "PROFILE= NOHDR= PRELOAD=")
+        self.assertEqual(self.run_client(""), "PROFILE= NOHDR=1 PRELOAD=%s" % self.paths.shim)
 
     def test_available_needs_the_layer_and_its_configuration(self):
         paths = self.paths
@@ -245,8 +245,15 @@ class WrapperScriptTests(WrapperTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
-    def test_flag_missing_runs_without_preload(self):
-        self.assertEqual(self.run_wrapper(), "PRELOAD= ARGS=--a b")
+    def test_the_library_is_loaded_even_with_hdr_off(self):
+        self.assertEqual(self.run_wrapper(), "PRELOAD=%s ARGS=--a b" % self.paths.shim)
+
+    def test_the_previous_streams_gamut_is_removed(self):
+        os.makedirs(self.paths.data_dir, exist_ok=True)
+        with open(self.paths.host_gamut, "w") as handle:
+            handle.write("BT.2020 HDR\n")
+        self.run_wrapper()
+        self.assertFalse(os.path.exists(self.paths.host_gamut))
 
     def test_flag_present_sets_preload(self):
         wrapper.set_enabled(self.paths, True)
@@ -280,7 +287,7 @@ class WrapperScriptTests(WrapperTestCase):
 
     def test_an_older_wrapper_is_still_recognised_and_updated(self):
         wrapper.install(self.paths)
-        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v3", "streamhdr-wrapper v1")
+        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v4", "streamhdr-wrapper v1")
         with open(self.paths.client, "w") as handle:
             handle.write(old)
         self.assertTrue(wrapper.is_wrapper(self.paths.client))

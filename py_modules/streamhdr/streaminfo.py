@@ -45,6 +45,12 @@ def parse_client_log(text: str) -> Dict[str, Any]:
     }
 
 
+def read_host_gamut(path: str) -> Optional[str]:
+    """The gamut and range of the video the host sends, as the injected library reported them."""
+    value = read_tail(path).strip()
+    return value if re.fullmatch(r"BT\.(2020|709) (HDR|SDR)", value) else None
+
+
 def parse_peak(text: str, paper_white: int) -> Optional[float]:
     """The peak luminance of the current stream, in nits.
 

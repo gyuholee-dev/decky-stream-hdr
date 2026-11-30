@@ -63,15 +63,9 @@ class FakeGamescope:
             raise gamescope.GamescopeError("env_missing", "no gamescope")
         return self.look
 
-    def get_hdr_output(self, env_file):
+    def get_visualization(self, env_file):
         if self.fail:
             raise gamescope.GamescopeError("env_missing", "no gamescope")
-        return True
-
-    def get_hdr_input_gain(self, env_file):
-        return 3.0
-
-    def get_visualization(self, env_file):
         return getattr(self, "visualization", "off")
 
     def set_visualization(self, mode, env_file):
@@ -96,10 +90,13 @@ class StreamInfoTests(WrapperTestCase):
     def test_stream_values_only_while_streaming(self):
         controller = self.make()
         idle = controller.stream_info()
-        self.assertEqual((idle["colorspace"], idle["peak"], idle["display_hdr"], idle["input_gain"]), (None, None, True, 3.0))
+        self.assertEqual((idle["colorspace"], idle["peak"], idle["host_gamut"], idle["visualization"]), (None, None, None, "off"))
         controller.streaming = True
+        os.makedirs(os.path.dirname(controller.paths.host_gamut), exist_ok=True)
+        with open(controller.paths.host_gamut, "w") as handle:
+            handle.write("BT.2020 HDR\n")
         info = controller.stream_info()
-        self.assertEqual((info["colorspace"], info["peak"]), ("HDR10", 735.0))
+        self.assertEqual((info["colorspace"], info["peak"], info["host_gamut"]), ("HDR10", 735.0, "BT.2020 HDR"))
 
     def test_peak_follows_a_paper_white_changed_during_the_stream(self):
         controller = self.make()
@@ -122,7 +119,7 @@ class StreamInfoTests(WrapperTestCase):
     def test_unreachable_gamescope_gives_no_display_value(self):
         controller = self.make()
         self.gs.fail = True
-        self.assertIsNone(controller.stream_info()["display_hdr"])
+        self.assertIsNone(controller.stream_info()["visualization"])
 
 
 class ControllerTests(WrapperTestCase):

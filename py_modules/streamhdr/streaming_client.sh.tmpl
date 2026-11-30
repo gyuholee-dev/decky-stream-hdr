@@ -1,5 +1,5 @@
 #!/bin/sh
-# streamhdr-wrapper v3
+# streamhdr-wrapper v4
 # Installed by the StreamHDR Decky plugin in place of Steam's streaming_client.
 # The original binary is kept next to this file as streaming_client.real.
 # The __SHIM__, __FLAG__, __LSFG__ and __EVENT__ placeholders are replaced with absolute paths at install time.
@@ -14,8 +14,10 @@ if [ -f "$LSFG" ]; then
         export LSFG_PROCESS="$profile"
     fi
 fi
-# The injected library asks for HDR (flag file) and lets LSFG-VK settings change during a stream.
-if [ -f "$SHIM" ] && { [ -f "$FLAG" ] || { [ -f "$LSFG" ] && [ -n "${LSFG_PROCESS:-}" ]; }; }; then
+# The injected library is always loaded: it reports the color space of the video, lets LSFG-VK settings
+# change during a stream and, only when HDR is switched on (flag file), asks the host for HDR.
+rm -f "${FLAG%/*}/host_gamut" 2>/dev/null || true
+if [ -f "$SHIM" ]; then
     if [ ! -f "$FLAG" ]; then
         export STREAMHDR_NO_HDR=1
     fi

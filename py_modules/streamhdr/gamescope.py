@@ -3,16 +3,12 @@ from __future__ import annotations
 
 import os
 import re
-import struct
 import subprocess
 from typing import Callable, Dict, Optional
 
 from .errors import CodedError
 
 ATOM = "GAMESCOPE_COLOR_LOOK_PQ"
-# Read only: whether the display is driven in HDR, and the gain of the brightness slider in HDR.
-HDR_OUTPUT_ATOM = "GAMESCOPE_HDR_OUTPUT_FEEDBACK"
-HDR_GAIN_ATOM = "GAMESCOPE_HDR_INPUT_GAIN"
 # HDR visualization over the whole screen: gamescope's own heatmap, or the analysis technique of the Lilium
 # ReShade effect that comes with gamescope.
 HEATMAP_ATOM = "GAMESCOPE_DEBUG_HDR_HEATMAP"
@@ -120,17 +116,6 @@ def get_look(env_file: str, run: Runner = subprocess.run) -> Optional[str]:
 def _get_cardinal(atom: str, env_file: str, run: Runner) -> Optional[int]:
     match = re.search(r"=\s*(\d+)", _run_xprop([atom], env_file, run))
     return int(match.group(1)) if match else None
-
-
-def get_hdr_output(env_file: str, run: Runner = subprocess.run) -> Optional[bool]:
-    value = _get_cardinal(HDR_OUTPUT_ATOM, env_file, run)
-    return None if value is None else bool(value)
-
-
-def get_hdr_input_gain(env_file: str, run: Runner = subprocess.run) -> Optional[float]:
-    """gamescope stores the gain as the bits of a 32-bit float."""
-    value = _get_cardinal(HDR_GAIN_ATOM, env_file, run)
-    return None if value is None else struct.unpack("<f", struct.pack("<I", value & 0xFFFFFFFF))[0]
 
 
 def _set_cardinal(atom: str, value: int, env_file: str, run: Runner) -> None:

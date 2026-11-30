@@ -21,6 +21,9 @@
  *
  * With STREAMHDR_NO_HDR set, none of the above is done.
  *
+ * The gamut and range of the video textures the client creates, such as "BT.2020 HDR", are
+ * written to the file host_gamut in the plugin data folder, for the plugin's panel.
+ *
  * Frame generation (LSFG-VK): when its configuration file changes, the layer asks the
  * program to rebuild its swapchain and reads the file again only then. The streaming
  * client does not, which leaves frame generation off until the next stream. So when
@@ -197,4 +200,52 @@ bool SDL_RenderPresent(SDL_Renderer *renderer) {
     if (frames % FRAMES_BETWEEN_CHECKS == 0) follow_paper_white(renderer); /* takes effect from the next frame */
     follow_lsfg_config(renderer, frames++);
     return presented;
+}
+
+typedef SDL_PropertiesID (*GetTexturePropertiesFunction)(void *);
+typedef void *(*CreateTextureWithPropertiesFunction)(SDL_Renderer *, SDL_PropertiesID);
+
+/* Fields of an SDL_Colorspace value. */
+#define COLORSPACE_TYPE(value) (((value) >> 28) & 0x0F)
+#define COLORSPACE_PRIMARIES(value) (((value) >> 10) & 0x1F)
+#define COLORSPACE_TRANSFER(value) (((value) >> 5) & 0x1F)
+#define COLOR_TYPE_YCBCR 2
+#define PRIMARIES_BT709 1
+#define PRIMARIES_BT2020 9
+#define TRANSFER_PQ 16
+#define TRANSFER_HLG 18
+
+/* Writes the gamut and range of a video (YCbCr) texture, such as "BT.2020 HDR"; other textures are not video. */
+static void report_video_gamut(void *texture) {
+    static GetTexturePropertiesFunction get_texture_properties = NULL;
+    static GetNumberPropertyFunction get_number_property = NULL;
+    if (!get_texture_properties) get_texture_properties = (GetTexturePropertiesFunction)dlsym(RTLD_NEXT, "SDL_GetTextureProperties");
+    if (!get_number_property) get_number_property = (GetNumberPropertyFunction)dlsym(RTLD_NEXT, "SDL_GetNumberProperty");
+    const char *home = getenv("HOME");
+    if (!texture || !home || !get_texture_properties || !get_number_property) return;
+    long long colorspace = get_number_property(get_texture_properties(texture), "SDL.texture.colorspace", 0);
+    if (COLORSPACE_TYPE(colorspace) != COLOR_TYPE_YCBCR) return;
+
+    int primaries = (int)COLORSPACE_PRIMARIES(colorspace), transfer = (int)COLORSPACE_TRANSFER(colorspace);
+    const char *gamut = primaries == PRIMARIES_BT2020 ? "BT.2020" : primaries == PRIMARIES_BT709 ? "BT.709" : NULL;
+    if (!gamut) return;
+    char name[32];
+    snprintf(name, sizeof name, "%s %s", gamut, transfer == TRANSFER_PQ || transfer == TRANSFER_HLG ? "HDR" : "SDR");
+    static char reported[32];
+    if (strcmp(reported, name) == 0) return;
+    char path[512];
+    snprintf(path, sizeof path, "%s/.local/share/decky-stream-hdr/host_gamut", home);
+    FILE *file = fopen(path, "w");
+    if (!file) return;
+    fprintf(file, "%s\n", name);
+    fclose(file);
+    strcpy(reported, name);
+}
+
+void *SDL_CreateTextureWithProperties(SDL_Renderer *renderer, SDL_PropertiesID props) {
+    static CreateTextureWithPropertiesFunction real = NULL;
+    if (!real) real = (CreateTextureWithPropertiesFunction)dlsym(RTLD_NEXT, "SDL_CreateTextureWithProperties");
+    void *texture = real ? real(renderer, props) : NULL;
+    report_video_gamut(texture);
+    return texture;
 }

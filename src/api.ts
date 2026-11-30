@@ -38,12 +38,11 @@ export interface Status {
 // What the running stream looks like; null where it is not known.
 export interface StreamInfo {
   visualization: Visualization | null; // what is drawn over the screen now
+  host_gamut: string | null; // of the video the host sends, e.g. "BT.2020 HDR"
   colorspace: "HDR10" | "sRGB" | null; // what the client's renderer was created with
   codec: string | null;
   size: string | null; // e.g. "1920x1200"
   peak: number | null; // nits
-  display_hdr: boolean | null; // whether gamescope drives the display in HDR
-  input_gain: number | null; // the gain the brightness slider applies in HDR
 }
 
 // Thin wrappers around backend methods defined in main.py.

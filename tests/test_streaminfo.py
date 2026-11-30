@@ -61,20 +61,6 @@ class TailTest(unittest.TestCase):
 
 
 class AtomTest(unittest.TestCase):
-    def test_gain_is_a_float_in_a_cardinal(self):
-        class Result:
-            returncode = 0
-            stderr = ""
-            stdout = "GAMESCOPE_HDR_INPUT_GAIN(CARDINAL) = 1077936128\n"
-
-        with tempfile.TemporaryDirectory() as folder:
-            env = os.path.join(folder, "env")
-            with open(env, "w") as handle:
-                handle.write("DISPLAY=:0\n")
-            self.assertEqual(gamescope.get_hdr_input_gain(env, run=lambda *a, **k: Result()), 3.0)
-            Result.stdout = "GAMESCOPE_HDR_INPUT_GAIN:  not found.\n"
-            self.assertIsNone(gamescope.get_hdr_input_gain(env, run=lambda *a, **k: Result()))
-
     def test_visualization_properties(self):
         calls = []
         state = {"effect": "", "heatmap": "0"}
