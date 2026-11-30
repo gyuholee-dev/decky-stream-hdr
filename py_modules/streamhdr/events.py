@@ -302,6 +302,11 @@ class Events:
             self._absent_interval = min(self._absent_interval * 2, MAX_ABSENT_SECONDS) or self._delay()
             self._timer = self._loop.call_later(self._absent_interval, self._fire_files_changed)
 
+    def seconds_to_wait(self) -> float:
+        """For changes made from the panel: how long until a Steam that just started has been up long enough."""
+        self._track_steam()
+        return self._steam_wait()
+
     def _steam_wait(self) -> float:
         """Seconds until the youngest Steam client process is old enough; 0 when there is none or its age is unknown."""
         ages = [age for age in (self._age_of(pid) for pid in self._steam_fds) if age is not None]

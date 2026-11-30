@@ -55,6 +55,7 @@ class Plugin:
             logger=decky.logger,
         )
         self.controller.steam_running = self.events.steam_running
+        self.controller.steam_wait = self.events.seconds_to_wait
         self.events.start()
         # The wrapper is installed by the first check, once the files have been quiet for a while.
         self.events.request_check()

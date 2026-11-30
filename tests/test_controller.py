@@ -38,6 +38,18 @@ class SettingsTests(WrapperTestCase):
             Settings(self.path()).set("nope", 1)
 
 
+class YoungSteamTests(WrapperTestCase):
+    def test_a_change_right_after_steam_starts_does_not_install_the_wrapper(self):
+        controller = Controller(self.paths, Settings(os.path.join(self.tmp, "settings.json")), gamescope_api=FakeGamescope())
+        controller.steam_wait = lambda: 20.0
+        controller.set_option("lsfg_enabled", True)
+        self.assertFalse(wrapper.is_wrapper(self.paths.client))
+        self.assertTrue(os.path.isfile(self.paths.lsfg_flag))
+        controller.steam_wait = lambda: 0.0
+        controller.maintain()
+        self.assertTrue(wrapper.is_wrapper(self.paths.client))
+
+
 class FakeGamescope:
     """Records calls instead of talking to gamescope."""
 

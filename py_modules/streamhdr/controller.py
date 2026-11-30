@@ -20,10 +20,11 @@ MAX_RESTORES = 3
 RESTORE_WINDOW_SECONDS = 600.0
 
 # How long the wrapper's files must stay quiet, and how old Steam must be, before the wrapper goes in.
-# When we know the original client was in place as Steam started, Steam's startup check has passed, so a
-# short wait is enough. When the wrapper may have been there at Steam's start (it was left behind by a power
-# cut, say), Steam repairs the client and restarts itself about 25 seconds later, so the wait is longer.
-SETTLE_CLEAN_SECONDS = 5.0
+# Steam checks the streaming client as it starts, which can take a while on slow storage, so there is
+# generous room even when we know the original client was in place. When the wrapper may have been there at
+# Steam's start (it was left behind by a power cut, say), Steam repairs the client and restarts itself about
+# 25 seconds later.
+SETTLE_CLEAN_SECONDS = 30.0
 SETTLE_UNSURE_SECONDS = 30.0
 
 
@@ -51,6 +52,7 @@ class Controller:
         self._look_applied = False  # True while the color LUT atom is set by us
         self._clock = clock
         self.steam_running = steam_running  # the wrapper only goes in while Steam is up (see maintain)
+        self.steam_wait: Callable[[], float] = lambda: 0.0  # seconds until Steam has been up long enough
         self._wrapped_before = False  # we have put the wrapper in place at least once in this run
         self._restores: Deque[float] = deque()  # when Steam put the original back after we had wrapped it
         self._gave_up = False
@@ -141,6 +143,11 @@ class Controller:
         self.error = None
         try:
             self.apply_paper_white()  # the injected library reads it; it may have been removed
+            if not wrapper.is_wrapper(self.paths.client) and self.steam_wait() > 0:
+                # Steam has only just started: record the choice and leave the install to the pending check.
+                wrapper.set_enabled(self.paths, enabled)
+                wrapper.set_lsfg(self.paths, bool(self.settings.get("lsfg_enabled")))
+                return
             result = wrapper.install(self.paths)
             self._wrapped_before = True
             if result != "ok":
