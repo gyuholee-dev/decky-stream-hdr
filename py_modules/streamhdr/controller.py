@@ -67,6 +67,7 @@ class Controller:
         self._clear_stale_look()
         self.apply_paper_white()
         wrapper.set_enabled(self.paths, bool(self.settings.get("hdr_enabled")))
+        wrapper.set_lsfg(self.paths, bool(self.settings.get("lsfg_enabled")))
         self._clean = wrapper.is_elf(self.paths.client)
 
     def stop(self) -> None:
@@ -120,6 +121,9 @@ class Controller:
         if name == "hdr_enabled":
             self._retry_wrapper()  # the user asked again, so a give-up no longer applies
             self.apply_hdr(self.settings.get(name))
+        elif name == "lsfg_enabled":
+            self._retry_wrapper()
+            self.apply_hdr(self.settings.get("hdr_enabled"))
         elif name == "paper_white":
             self.apply_paper_white()
             self._apply_look_setting()  # contrast and gamma are centered on the paper white
@@ -142,10 +146,12 @@ class Controller:
             if result != "ok":
                 self.log.info("Streaming client wrapper %s", result)
             wrapper.set_enabled(self.paths, enabled)
+            wrapper.set_lsfg(self.paths, bool(self.settings.get("lsfg_enabled")))
         except wrapper.WrapperError as exc:
             self.error = exc.info()
             self.log.error("Wrapper problem: %s", exc)
             wrapper.set_enabled(self.paths, False)
+            wrapper.set_lsfg(self.paths, False)
         except OSError as exc:
             self.error = info_for("file_operation_failed", str(exc))
             self.log.error("File operation failed: %s", exc)
@@ -179,7 +185,7 @@ class Controller:
         """Called when the files the wrapper relies on changed and stayed quiet: Steam may have restored its
         own client. Puts the wrapper back, unless Steam keeps undoing it."""
         enabled = self.settings.get("hdr_enabled")
-        if not self._gave_up and self.steam_running() and wrapper.needs_attention(self.paths, enabled):
+        if not self._gave_up and self.steam_running() and wrapper.needs_attention(self.paths, enabled, bool(self.settings.get("lsfg_enabled"))):
             if self._steam_restored_original() and self._too_many_restores():
                 self._give_up()
             else:
@@ -372,6 +378,8 @@ class Controller:
         return {
             "hdr_enabled": hdr_enabled,
             "hdr_active": hdr_active,
+            "lsfg_enabled": bool(self.settings.get("lsfg_enabled")),
+            "lsfg_available": wrapper.lsfg_available(self.paths),
             "saturation": self.settings.get("saturation"),
             "contrast": self.settings.get("contrast"),
             "gamma": self.settings.get("gamma"),

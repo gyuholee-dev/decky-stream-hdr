@@ -46,7 +46,10 @@ def is_elf(path: str) -> bool:
 
 
 def render_wrapper(template_text: str, paths: Paths) -> str:
-    return template_text.replace("__SHIM__", paths.shim).replace("__FLAG__", paths.flag).replace("__EVENT__", paths.stream_event)
+    values = {"__SHIM__": paths.shim, "__FLAG__": paths.flag, "__LSFG__": paths.lsfg_flag, "__EVENT__": paths.stream_event}
+    for placeholder, value in values.items():
+        template_text = template_text.replace(placeholder, value)
+    return template_text
 
 
 def _owner_of(path: str) -> Owner:
@@ -106,7 +109,7 @@ def _keep_original(paths: Paths) -> None:
     os.replace(tmp, paths.real)
 
 
-def needs_attention(paths: Paths, enabled: bool) -> bool:
+def needs_attention(paths: Paths, enabled: bool, lsfg: bool = False) -> bool:
     """Cheap check, run when a file the wrapper relies on changed: is anything missing or out of line?
 
     The wrapper stays installed whether or not HDR is wanted (it reports when a stream starts); the
@@ -116,6 +119,7 @@ def needs_attention(paths: Paths, enabled: bool) -> bool:
         and os.path.isfile(paths.real)
         and os.path.isfile(paths.shim)
         and os.path.isfile(paths.flag) == enabled
+        and os.path.isfile(paths.lsfg_flag) == lsfg
     )
 
 
@@ -166,14 +170,26 @@ def restore(paths: Paths) -> bool:
 
 
 def set_enabled(paths: Paths, enabled: bool) -> None:
+    _set_flag(paths, paths.flag, enabled)
+
+
+def set_lsfg(paths: Paths, enabled: bool) -> None:
+    _set_flag(paths, paths.lsfg_flag, enabled)
+
+
+def lsfg_available(paths: Paths) -> bool:
+    return os.path.isfile(paths.lsfg_config) and any(os.path.isfile(path) for path in paths.lsfg_manifests)
+
+
+def _set_flag(paths: Paths, flag: str, enabled: bool) -> None:
     if enabled:
         owner = _owner_of(os.path.dirname(paths.client)) if os.path.isdir(os.path.dirname(paths.client)) else None
         _ensure_dir(paths.data_dir, owner)
-        with open(paths.flag, "w", encoding="utf-8") as handle:
+        with open(flag, "w", encoding="utf-8") as handle:
             handle.write("1\n")
-        _chown(paths.flag, owner)
-    elif os.path.exists(paths.flag):
-        os.remove(paths.flag)
+        _chown(flag, owner)
+    elif os.path.exists(flag):
+        os.remove(flag)
 
 
 def is_enabled(paths: Paths) -> bool:
@@ -183,7 +199,7 @@ def is_enabled(paths: Paths) -> bool:
 def uninstall(paths: Paths) -> None:
     """Remove everything this module created."""
     restore(paths)
-    for path in (paths.flag, paths.shim, paths.stream_event):
+    for path in (paths.flag, paths.lsfg_flag, paths.shim, paths.stream_event):
         if os.path.exists(path):
             os.remove(path)
 

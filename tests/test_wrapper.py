@@ -40,6 +40,54 @@ class WrapperTestCase(unittest.TestCase):
             return handle.read()
 
 
+class FrameGenerationTests(WrapperTestCase):
+    """The switch that hands the stream to LSFG-VK."""
+
+    def run_client(self, profile="X2"):
+        wrapper.install(self.paths)
+        os.makedirs(os.path.dirname(self.paths.lsfg_config), exist_ok=True)
+        with open(self.paths.lsfg_config, "w") as handle:
+            handle.write('version = 1\n[global]\ncurrent_profile = "%s"\n' % profile)
+        with open(self.paths.real, "w") as handle:
+            handle.write('#!/bin/sh\necho "PROFILE=$LSFG_PROCESS NOHDR=$STREAMHDR_NO_HDR PRELOAD=$LD_PRELOAD"\n')
+        os.chmod(self.paths.real, 0o755)
+        env = dict(os.environ)
+        for name in ("LD_PRELOAD", "LSFG_PROCESS", "STREAMHDR_NO_HDR"):
+            env.pop(name, None)
+        env["HOME"] = os.path.dirname(os.path.dirname(os.path.dirname(self.paths.lsfg_config)))
+        result = subprocess.run([self.paths.client], capture_output=True, text=True, env=env)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        return result.stdout.strip()
+
+    def test_off_leaves_the_layer_alone(self):
+        wrapper.set_enabled(self.paths, True)
+        self.assertEqual(self.run_client(), "PROFILE= NOHDR= PRELOAD=%s" % self.paths.shim)
+
+    def test_on_names_the_selected_profile(self):
+        wrapper.install(self.paths)
+        wrapper.set_enabled(self.paths, True)
+        wrapper.set_lsfg(self.paths, True)
+        self.assertEqual(self.run_client("My profile"), "PROFILE=My profile NOHDR= PRELOAD=%s" % self.paths.shim)
+
+    def test_without_hdr_the_library_is_loaded_for_frame_generation_only(self):
+        wrapper.install(self.paths)
+        wrapper.set_lsfg(self.paths, True)
+        self.assertEqual(self.run_client(), "PROFILE=X2 NOHDR=1 PRELOAD=%s" % self.paths.shim)
+
+    def test_no_profile_changes_nothing(self):
+        wrapper.install(self.paths)
+        wrapper.set_lsfg(self.paths, True)
+        self.assertEqual(self.run_client(""), "PROFILE= NOHDR= PRELOAD=")
+
+    def test_available_needs_the_layer_and_its_configuration(self):
+        paths = self.paths
+        self.assertFalse(wrapper.lsfg_available(paths))
+        for path in (paths.lsfg_manifests[0], paths.lsfg_config):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w").close()
+        self.assertTrue(wrapper.lsfg_available(paths))
+
+
 class InstallTests(WrapperTestCase):
     def test_install_wraps_original_binary(self):
         self.assertEqual(wrapper.install(self.paths), "installed")
@@ -232,7 +280,7 @@ class WrapperScriptTests(WrapperTestCase):
 
     def test_an_older_wrapper_is_still_recognised_and_updated(self):
         wrapper.install(self.paths)
-        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v2", "streamhdr-wrapper v1")
+        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v3", "streamhdr-wrapper v1")
         with open(self.paths.client, "w") as handle:
             handle.write(old)
         self.assertTrue(wrapper.is_wrapper(self.paths.client))

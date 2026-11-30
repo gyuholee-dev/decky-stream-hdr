@@ -25,7 +25,7 @@ class SpecTests(unittest.TestCase):
             self.assertEqual(options.SPEC[name]["default"], options.SPEC[name]["neutral"], name)
 
     def test_which_options_are_frozen_during_a_stream(self):
-        self.assertEqual(set(options.FROZEN_WHILE_STREAMING), {"hdr_enabled"})
+        self.assertEqual(set(options.FROZEN_WHILE_STREAMING), {"hdr_enabled", "lsfg_enabled"})
         self.assertEqual(set(options.LOOK_OPTIONS), {"contrast", "gamma", "saturation"})
 
     def test_snap_puts_values_on_the_grid_and_inside_the_range(self):

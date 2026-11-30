@@ -19,15 +19,17 @@ interface Texts {
 
 // The range, step, default and "frozen during a stream" of every option come from options.json, the same
 // file the backend uses, so they cannot drift apart. Only the texts and the unit are decided here.
-export function OptionToggle({ status, change, label, description }: FieldContext & Texts) {
+type ToggleName = "hdr_enabled" | "lsfg_enabled";
+
+export function OptionToggle({ name, status, change, label, description }: FieldContext & Texts & { name: ToggleName }) {
   return (
     <PanelSectionRow>
       <ToggleField
         label={label}
         description={<KeepAll>{description}</KeepAll>}
-        checked={status.hdr_enabled}
-        disabled={options.hdr_enabled.frozenWhileStreaming && status.streaming}
-        onChange={(enabled: boolean) => change({ hdr_enabled: enabled }, setOption("hdr_enabled", enabled))}
+        checked={status[name]}
+        disabled={options[name].frozenWhileStreaming && status.streaming}
+        onChange={(enabled: boolean) => change({ [name]: enabled }, setOption(name, enabled))}
       />
     </PanelSectionRow>
   );

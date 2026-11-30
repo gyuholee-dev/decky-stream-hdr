@@ -3,7 +3,7 @@ import { callable } from "@decky/api";
 import type { ErrorInfo } from "./strings";
 
 // The names of the options: see py_modules/streamhdr/options.json.
-export type OptionName = "hdr_enabled" | "paper_white" | "contrast" | "gamma" | "saturation";
+export type OptionName = "hdr_enabled" | "lsfg_enabled" | "paper_white" | "contrast" | "gamma" | "saturation";
 
 // What is drawn over the screen to inspect HDR.
 export type Visualization = "off" | "analysis" | "heatmap" | "heatmap_extended" | "heatmap_classic";
@@ -22,6 +22,8 @@ export interface WrapperStatus {
 export interface Status {
   hdr_enabled: boolean;
   hdr_active: boolean;
+  lsfg_enabled: boolean;
+  lsfg_available: boolean; // LSFG-VK is installed
   saturation: number;
   paper_white: number;
   contrast: number;

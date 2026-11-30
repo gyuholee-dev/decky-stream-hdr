@@ -36,6 +36,7 @@ declare module "streamhdr-options" {
   }
   const options: {
     hdr_enabled: ToggleSpec;
+    lsfg_enabled: ToggleSpec;
     paper_white: OptionSpec;
     contrast: OptionSpec;
     gamma: OptionSpec;

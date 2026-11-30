@@ -5,6 +5,8 @@ import type { LocaleStrings } from "./types";
 // 여기에 없는 문구는 영어로 표시된다.
 export const ko: LocaleStrings = {
   hdrToggleDescription: "Steam 스트리밍 시 인코딩 및 렌더링에 HDR을 적용합니다. 호스트 및 클라이언트 권장 설정은 Info를 확인하세요.",
+  lsfgToggleLabel: "프레임 생성 (LSFG-VK)",
+  lsfgToggleDescription: "LSFG-VK에서 선택한 프로필로 스트리밍에 프레임 생성을 적용합니다. 호스트의 프레임 생성은 끄는 것을 권장합니다.",
   paperWhiteLabel: "스트리밍 콘텐츠 밝기",
   paperWhiteDescription: "스트리밍하는 게임 화면의 기준 밝기를 결정합니다.",
   contrastDescription: "HDR 출력의 대비를 조정합니다. OLED 디스플레이일 경우 기본값을 권장합니다.",
@@ -106,7 +108,7 @@ export const ko: LocaleStrings = {
     license: "라이선스",
     repository: "저장소",
   },
-  streamingNotice: "Steam이 스트리밍 중입니다. 스트리밍 중에는 HDR 설정을 변경할 수 없습니다.",
+  streamingNotice: "Steam이 스트리밍 중입니다. 스트리밍 중에는 HDR 및 프레임 생성 적용 설정을 변경할 수 없습니다.",
   statusLoading: "로드하는 중...",
   statusUnavailable: "플러그인에 연결할 수 없습니다. 플러그인을 다시 로드해 주십시오.",
   unknownError: "알 수 없는 오류가 발생했습니다. 오류 코드: {code}",

@@ -6,6 +6,8 @@ import options from "streamhdr-options";
 export interface PreviewStatus {
   hdr_enabled: boolean;
   hdr_active: boolean;
+  lsfg_enabled: boolean;
+  lsfg_available: boolean;
   saturation: number;
   paper_white: number;
   contrast: number;
@@ -35,6 +37,7 @@ const defaults = Object.fromEntries(optionNames.map((name) => [name, options[nam
 const state: PreviewStatus = {
   ...defaults,
   hdr_active: false,
+  lsfg_available: true,
   streaming: false,
   wrapper: {
     client_found: true,

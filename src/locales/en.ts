@@ -11,6 +11,9 @@ export const en = {
   hdrToggleLabel: "HDR Streaming",
   hdrToggleDescription:
     "Turns on HDR for both encoding and rendering when streaming with Steam. For the recommended host and client settings, see Plugin Info.",
+  lsfgToggleLabel: "Frame Generation (LSFG-VK)",
+  lsfgToggleDescription:
+    "Applies frame generation to the stream, using the profile selected in LSFG-VK. Turning off frame generation on the host is recommended.",
   paperWhiteLabel: "Streaming Content Brightness",
   paperWhiteDescription: "Sets the reference brightness of the streamed game screen.",
   contrastLabel: "Contrast",
@@ -121,7 +124,7 @@ export const en = {
     license: "License",
     repository: "Repository",
   },
-  streamingNotice: "Steam is currently streaming. HDR Streaming can't be changed until the stream ends.",
+  streamingNotice: "Steam is currently streaming. HDR Streaming and Frame Generation can't be changed until the stream ends.",
   statusLoading: "Loading...",
   statusUnavailable: "Can't connect to the plugin. Please reload the plugin.",
   unknownError: "An unknown error occurred. Error code: {code}",

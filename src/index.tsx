@@ -93,7 +93,10 @@ function Panel() {
             <Notice tone="info">{strings.streamingNotice}</Notice>
           </PanelSectionRow>
         )}
-        <OptionToggle {...field} label={strings.hdrToggleLabel} description={strings.hdrToggleDescription} />
+        <OptionToggle {...field} name="hdr_enabled" label={strings.hdrToggleLabel} description={strings.hdrToggleDescription} />
+        {status.lsfg_available && (
+          <OptionToggle {...field} name="lsfg_enabled" label={strings.lsfgToggleLabel} description={strings.lsfgToggleDescription} />
+        )}
         <OptionSlider {...field} name="paper_white" suffix=" nits" label={strings.paperWhiteLabel} description={strings.paperWhiteDescription} />
         <OptionSlider {...field} name="contrast" suffix="%" label={strings.contrastLabel} description={strings.contrastDescription} />
         <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />

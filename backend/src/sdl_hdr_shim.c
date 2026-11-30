@@ -18,6 +18,13 @@
  * SDL reads that property only when the renderer is created. So that the value can
  * still be changed during a stream, the file is looked at again every few frames and
  * the difference is applied as a color scale: wanted nits / nits at creation.
+ *
+ * With STREAMHDR_NO_HDR set, none of the above is done.
+ *
+ * Frame generation (LSFG-VK): when its configuration file changes, the layer asks the
+ * program to rebuild its swapchain and reads the file again only then. The streaming
+ * client does not, which leaves frame generation off until the next stream. So when
+ * the file changes, vsync is switched over for a moment to make SDL rebuild it.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -26,6 +33,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
 
 /* Pin dlsym to an old glibc version so the library also loads inside the Steam
  * runtime container, which ships an older glibc. Required. */
@@ -34,8 +43,13 @@ __asm__(".symver dlsym, dlsym@GLIBC_2.2.5");
 typedef uint32_t SDL_PropertiesID;
 typedef bool (*GetBooleanPropertyFunction)(SDL_PropertiesID, const char *, bool);
 
+/* False when the library is only loaded for frame generation. */
+static bool hdr_wanted(void) {
+    return getenv("STREAMHDR_NO_HDR") == NULL;
+}
+
 bool SDL_GetBooleanProperty(SDL_PropertiesID properties, const char *name, bool default_value) {
-    if (name && (strcmp(name, "SDL.display.HDR_enabled") == 0 || strcmp(name, "SDL.window.HDR_enabled") == 0)) return true;
+    if (name && hdr_wanted() && (strcmp(name, "SDL.display.HDR_enabled") == 0 || strcmp(name, "SDL.window.HDR_enabled") == 0)) return true;
 
     static GetBooleanPropertyFunction real_get_boolean_property = NULL;
     if (!real_get_boolean_property)
@@ -78,7 +92,7 @@ static float created_nits = 0.0f;
 static float applied_scale = 1.0f;
 
 static void apply_paper_white(SDL_Window *window) {
-    if (!window) return;
+    if (!window || !hdr_wanted()) return;
     GetWindowPropertiesFunction get_window_properties = (GetWindowPropertiesFunction)dlsym(RTLD_NEXT, "SDL_GetWindowProperties");
     SetFloatPropertyFunction set_float_property = (SetFloatPropertyFunction)dlsym(RTLD_NEXT, "SDL_SetFloatProperty");
     if (!get_window_properties || !set_float_property) return;
@@ -129,11 +143,58 @@ static void follow_paper_white(SDL_Renderer *renderer) {
     if (set_color_scale(renderer, scale)) applied_scale = scale;
 }
 
+#define FRAMES_VSYNC_SWITCHED 30
+
+typedef bool (*SetRenderVSyncFunction)(SDL_Renderer *, int);
+typedef bool (*GetRenderVSyncFunction)(SDL_Renderer *, int *);
+
+/* Where LSFG-VK reads its configuration from. */
+static bool lsfg_config_time(struct timespec *modified) {
+    char path[512];
+    const char *given = getenv("LSFG_CONFIG");
+    if (!given) {
+        const char *home = getenv("HOME");
+        if (!home) return false;
+        snprintf(path, sizeof path, "%s/.config/lsfg-vk/conf.toml", home);
+        given = path;
+    }
+    struct stat info;
+    if (stat(given, &info) != 0) return false;
+    *modified = info.st_mtim;
+    return true;
+}
+
+/* Called for every frame. After the configuration changed, vsync is set the other way and back, which
+ * makes SDL rebuild the swapchain; LSFG-VK then reads the file again. */
+static void follow_lsfg_config(SDL_Renderer *renderer, unsigned int frame) {
+    static SetRenderVSyncFunction set_vsync = NULL;
+    static GetRenderVSyncFunction get_vsync = NULL;
+    static struct timespec seen;
+    static int frames_to_restore = 0, vsync = 0;
+    if (!getenv("LSFG_PROCESS")) return;
+    if (!set_vsync) set_vsync = (SetRenderVSyncFunction)dlsym(RTLD_NEXT, "SDL_SetRenderVSync");
+    if (!get_vsync) get_vsync = (GetRenderVSyncFunction)dlsym(RTLD_NEXT, "SDL_GetRenderVSync");
+    if (!set_vsync || !get_vsync) return;
+    if (frames_to_restore > 0) {
+        if (--frames_to_restore == 0) set_vsync(renderer, vsync);
+        return;
+    }
+    if (frame % FRAMES_BETWEEN_CHECKS != 0) return;
+
+    struct timespec modified;
+    if (!lsfg_config_time(&modified)) return;
+    bool changed = seen.tv_sec != 0 && (modified.tv_sec != seen.tv_sec || modified.tv_nsec != seen.tv_nsec);
+    seen = modified;
+    if (changed && get_vsync(renderer, &vsync) && set_vsync(renderer, vsync == 0 ? 1 : 0))
+        frames_to_restore = FRAMES_VSYNC_SWITCHED;
+}
+
 bool SDL_RenderPresent(SDL_Renderer *renderer) {
     static RenderPresentFunction real = NULL;
     if (!real) real = (RenderPresentFunction)dlsym(RTLD_NEXT, "SDL_RenderPresent");
     bool presented = real ? real(renderer) : false;
     static unsigned int frames = 0;
-    if (frames++ % FRAMES_BETWEEN_CHECKS == 0) follow_paper_white(renderer); /* takes effect from the next frame */
+    if (frames % FRAMES_BETWEEN_CHECKS == 0) follow_paper_white(renderer); /* takes effect from the next frame */
+    follow_lsfg_config(renderer, frames++);
     return presented;
 }

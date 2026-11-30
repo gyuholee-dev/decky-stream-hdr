@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
 
 DATA_DIR_NAME = "decky-stream-hdr"
 SHIM_NAME = "sdl_hdr_shim.so"
@@ -13,6 +13,11 @@ STREAM_EVENT_NAME = "stream_event"
 TEMPLATE_NAME = "streaming_client.sh.tmpl"
 # Where the streaming client writes its own log.
 CLIENT_LOG = "/tmp/streaming_client.log"
+LSFG_FLAG_NAME = "lsfg"
+# LSFG-VK, a frame generation Vulkan layer: where its manifest and configuration are looked for.
+LSFG_MANIFEST_NAME = "VkLayer_LS_frame_generation.json"
+LSFG_USER_MANIFEST_DIR = os.path.join(".local", "share", "vulkan", "implicit_layer.d")
+LSFG_SYSTEM_MANIFEST_DIRS = ("/usr/share/vulkan/implicit_layer.d", "/etc/vulkan/implicit_layer.d")
 
 # Where Steam keeps its files, in the order they are tried. The first is the usual place (SteamOS and
 # most distributions); the others are links or older locations that point at the same folder.
@@ -50,6 +55,10 @@ class Paths:
     # Logs that tell what the running stream looks like.
     client_log: str
     console_log: str
+    # Frame generation: our switch for it, and what shows that LSFG-VK is installed.
+    lsfg_flag: str
+    lsfg_manifests: Tuple[str, ...]
+    lsfg_config: str
 
     @staticmethod
     def for_user(home: str, plugin_dir: str, uid: Optional[int] = None) -> "Paths":
@@ -71,4 +80,10 @@ class Paths:
             client_log=CLIENT_LOG,
             # the client sits in <Steam>/steamrt64/
             console_log=os.path.join(os.path.dirname(os.path.dirname(client)), "logs", "console-linux.txt"),
+            lsfg_flag=os.path.join(data_dir, LSFG_FLAG_NAME),
+            lsfg_manifests=tuple(
+                os.path.join(folder, LSFG_MANIFEST_NAME)
+                for folder in (os.path.join(home, LSFG_USER_MANIFEST_DIR),) + LSFG_SYSTEM_MANIFEST_DIRS
+            ),
+            lsfg_config=os.path.join(home, ".config", "lsfg-vk", "conf.toml"),
         )

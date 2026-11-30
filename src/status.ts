@@ -5,7 +5,7 @@ import { getStatus, Status } from "./api";
 
 // The values a user changes in the panel. While a change of theirs is still on its way to the backend,
 // an event must not put an older value back.
-const USER_VALUES = ["hdr_enabled", "paper_white", "contrast", "gamma", "saturation"] as const;
+const USER_VALUES = ["hdr_enabled", "lsfg_enabled", "paper_white", "contrast", "gamma", "saturation"] as const;
 
 // The backend's status, kept up to date: it is read once when the component appears, and after that the
 // backend sends an event whenever something changes on its own (a stream starts or ends, the wrapper is

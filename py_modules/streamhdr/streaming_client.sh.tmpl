@@ -1,12 +1,24 @@
 #!/bin/sh
-# streamhdr-wrapper v2
+# streamhdr-wrapper v3
 # Installed by the StreamHDR Decky plugin in place of Steam's streaming_client.
 # The original binary is kept next to this file as streaming_client.real.
-# The __SHIM__, __FLAG__ and __EVENT__ placeholders are replaced with absolute paths at install time.
+# The __SHIM__, __FLAG__, __LSFG__ and __EVENT__ placeholders are replaced with absolute paths at install time.
 SHIM="__SHIM__"
 FLAG="__FLAG__"
+LSFG="__LSFG__"
 EVENT="__EVENT__"
-if [ -f "$FLAG" ] && [ -f "$SHIM" ]; then
+# Frame generation: LSFG-VK acts on a program that names one of its profiles; give the stream the selected one.
+if [ -f "$LSFG" ]; then
+    profile="$(sed -n 's/^current_profile *= *"\(.*\)".*/\1/p' "${HOME:-}/.config/lsfg-vk/conf.toml" 2>/dev/null)"
+    if [ -n "$profile" ]; then
+        export LSFG_PROCESS="$profile"
+    fi
+fi
+# The injected library asks for HDR (flag file) and lets LSFG-VK settings change during a stream.
+if [ -f "$SHIM" ] && { [ -f "$FLAG" ] || { [ -f "$LSFG" ] && [ -n "${LSFG_PROCESS:-}" ]; }; }; then
+    if [ ! -f "$FLAG" ]; then
+        export STREAMHDR_NO_HDR=1
+    fi
     export LD_PRELOAD="$SHIM${LD_PRELOAD:+:$LD_PRELOAD}"
 fi
 # Tell the plugin a stream is starting. After exec this process becomes the client, so $$ is its pid.

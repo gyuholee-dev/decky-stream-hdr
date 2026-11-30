@@ -225,7 +225,7 @@ class Events:
         self._client_dir = os.path.dirname(paths.client)
         self._event_name = os.path.basename(paths.stream_event)
         self._client_names: Set[str] = {os.path.basename(paths.client), os.path.basename(paths.real)}
-        self._data_names: Set[str] = {os.path.basename(paths.shim), os.path.basename(paths.flag)}
+        self._data_names: Set[str] = {os.path.basename(paths.shim), os.path.basename(paths.flag), os.path.basename(paths.lsfg_flag)}
 
     # -- lifecycle -------------------------------------------------------
 
