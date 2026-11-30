@@ -45,9 +45,11 @@ class YoungSteamTests(WrapperTestCase):
         controller.set_option("lsfg_enabled", True)
         self.assertFalse(wrapper.is_wrapper(self.paths.client))
         self.assertTrue(os.path.isfile(self.paths.lsfg_flag))
+        self.assertTrue(controller.status()["pending"])
         controller.steam_wait = lambda: 0.0
         controller.maintain()
         self.assertTrue(wrapper.is_wrapper(self.paths.client))
+        self.assertFalse(controller.status()["pending"])
 
 
 class FakeGamescope:

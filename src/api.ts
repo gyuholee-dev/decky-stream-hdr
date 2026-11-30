@@ -19,6 +19,7 @@ export interface WrapperStatus {
 export interface Status {
   hdr_enabled: boolean;
   hdr_active: boolean;
+  pending: boolean; // the plugin is not in place yet: a stream started now would not be affected
   lsfg_enabled: boolean;
   lsfg_available: boolean; // LSFG-VK is installed
   saturation: number;

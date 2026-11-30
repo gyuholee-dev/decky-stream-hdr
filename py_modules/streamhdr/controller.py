@@ -399,6 +399,8 @@ class Controller:
             "paper_white": self.settings.get("paper_white"),
             "streaming": self.streaming,
             "wrapper": wrapper_state,
+            # Not installed yet and nothing wrong: streams started now are not affected by the plugin.
+            "pending": not wrapper_state["wrapped"] and self.error is None,
             "error": self.error,
             "look_error": self.look_error,
             "paper_white_error": self.paper_white_error,

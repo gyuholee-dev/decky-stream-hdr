@@ -94,6 +94,7 @@ export const ko: LocaleStrings = {
     license: "라이선스",
     repository: "저장소",
   },
+  pendingNotice: "플러그인을 시작하는 중입니다. 준비가 되면 스트리밍을 시작해 주십시오.",
   streamingNotice: "Steam이 스트리밍 중입니다. 스트리밍 중에는 HDR 및 프레임 생성 적용 설정을 변경할 수 없습니다.",
   statusLoading: "로드하는 중...",
   statusUnavailable: "플러그인에 연결할 수 없습니다. 플러그인을 다시 로드해 주십시오.",

@@ -20,7 +20,7 @@ const SCROLL_PADDING = "16px";
 // The "Plugin Info" row at the bottom of the panel: a small line of text with an icon that opens the
 // info page (the repository link is on that page). It is a plain row, not a full-size button, and is
 // only highlighted when it has focus.
-function Footer({ onRequest }: { onRequest: (request: Promise<Status>) => void }) {
+function Footer({ onRequest, frozen }: { onRequest: (request: Promise<Status>) => void; frozen: boolean }) {
   const confirmReset = () =>
     showModal(
       <ConfirmModal
@@ -36,12 +36,12 @@ function Footer({ onRequest }: { onRequest: (request: Promise<Status>) => void }
     <>
       <PanelSectionRow>
         <Field
-          focusable
+          focusable={!frozen}
           bottomSeparator="none"
-          onActivate={() => Navigation.Navigate(infoRoute)}
-          onClick={() => Navigation.Navigate(infoRoute)}
+          onActivate={frozen ? undefined : () => Navigation.Navigate(infoRoute)}
+          onClick={frozen ? undefined : () => Navigation.Navigate(infoRoute)}
           description={
-            <span style={{ display: "flex", justifyContent: "center", alignItems: "center", fontSize: "12px" }}>
+            <span style={{ display: "flex", justifyContent: "center", alignItems: "center", fontSize: "12px", opacity: frozen ? 0.4 : 1 }}>
               <span style={{ display: "inline-flex", marginRight: "5px" }}>
                 <InfoIcon />
               </span>
@@ -51,7 +51,7 @@ function Footer({ onRequest }: { onRequest: (request: Promise<Status>) => void }
         />
       </PanelSectionRow>
       <PanelSectionRow>
-        <ButtonItem layout="below" onClick={confirmReset}>
+        <ButtonItem layout="below" disabled={frozen} onClick={confirmReset}>
           {strings.resetButton}
         </ButtonItem>
       </PanelSectionRow>
@@ -88,6 +88,11 @@ function Panel() {
             <Notice tone="error">{errorText(error)}</Notice>
           </PanelSectionRow>
         ))}
+        {status.pending && (
+          <PanelSectionRow>
+            <Notice tone="info">{strings.pendingNotice}</Notice>
+          </PanelSectionRow>
+        )}
         {status.streaming && (
           <PanelSectionRow>
             <Notice tone="info">{strings.streamingNotice}</Notice>
@@ -106,7 +111,7 @@ function Panel() {
         <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />
         <OptionSlider {...field} name="saturation" suffix="%" label={strings.saturationLabel} description={strings.saturationDescription} />
         <AnalysisTools status={status} />
-        <Footer onRequest={send} />
+        <Footer onRequest={send} frozen={status.pending} />
       </PanelSection>
     </>
   );

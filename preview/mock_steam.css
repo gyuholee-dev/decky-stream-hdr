@@ -260,11 +260,17 @@
   outline: none;
 }
 
-.mk-button:hover,
+.mk-button:hover:not(:disabled),
 .mk-button.mk-focused {
   background: #fff;
   color: #23262e;
   box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* A frozen button: greyed out, and nothing happens under the pointer. */
+.mk-button:disabled {
+  color: var(--mk-disabled);
+  cursor: default;
 }
 
 /* A page that scrolls with its content: the thin scrollbar the panel's own CSS colors. */

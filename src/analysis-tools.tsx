@@ -72,7 +72,8 @@ interface Props {
 
 // The hidden section under the sliders: HDR visualization over the screen, and the stream's properties.
 export function AnalysisTools({ status }: Props) {
-  const [open, toggle] = usePersistentOpen();
+  const [wanted, toggle] = usePersistentOpen();
+  const open = wanted && !status.pending; // shown closed and locked until the plugin is in place
   const { info, changeVisualization } = useOutsideValues(open, status.streaming);
   // A value that is not known (no stream, or nothing to read it from) is shown as a dash.
   const known = <T,>(value: T | null | undefined, text: (value: T) => string) => (value == null ? "—" : text(value));
@@ -92,7 +93,7 @@ export function AnalysisTools({ status }: Props) {
       </PanelSectionRow>
       <PanelSectionRow>
         <div className="streamhdr-collapse">
-          <ButtonItem layout="below" bottomSeparator={open ? "none" : "standard"} onClick={toggle}>
+          <ButtonItem layout="below" bottomSeparator={open ? "none" : "standard"} disabled={status.pending} onClick={toggle}>
             {open ? <CollapseIcon /> : <ExpandIcon />}
           </ButtonItem>
         </div>

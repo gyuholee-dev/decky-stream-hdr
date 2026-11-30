@@ -28,8 +28,9 @@ export function OptionToggle({ name, status, change, label, description, unavail
       <ToggleField
         label={label}
         description={<KeepAll>{description}</KeepAll>}
-        checked={!unavailable && status[name]}
-        disabled={unavailable || (options[name].frozenWhileStreaming && status.streaming)}
+        // Until the plugin is in place, HDR is shown off: a stream started now would not get it.
+        checked={!unavailable && !(status.pending && name === "hdr_enabled") && status[name]}
+        disabled={status.pending || unavailable || (options[name].frozenWhileStreaming && status.streaming)}
         onChange={(enabled: boolean) => change({ [name]: enabled }, setOption(name, enabled))}
       />
     </PanelSectionRow>
@@ -55,7 +56,7 @@ export function OptionSlider({ name, suffix, status, change, label, description 
         label={label}
         description={<KeepAll>{description}</KeepAll>}
         value={shown}
-        disabled={spec.frozenWhileStreaming && status.streaming}
+        disabled={status.pending || (spec.frozenWhileStreaming && status.streaming)}
         min={spec.min / scale}
         max={spec.max / scale}
         step={spec.step / scale}

@@ -19,6 +19,7 @@ function Preview() {
   const [unreachable, setUnreachable] = useState(knobs.unreachable);
   const [streaming, setStreaming] = useState(false);
   const [lsfg, setLsfg] = useState(true);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [saturationError, setSaturationError] = useState("");
   const [latency, setLatency] = useState(knobs.latencyMs);
@@ -91,6 +92,17 @@ function Preview() {
             }}
           />
           LSFG-VK installed
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={pending}
+            onChange={(event) => {
+              patchState({ pending: event.target.checked });
+              setPending(event.target.checked);
+            }}
+          />
+          Not ready yet
         </label>
         <label>
           HDR problem
