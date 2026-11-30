@@ -106,6 +106,23 @@ class ProcessAgeTests(unittest.TestCase):
         self.assertIsNone(events.process_age(7, self.root))
 
 
+class UnappliedPidTests(unittest.TestCase):
+    def process(self, root, pid, cmdline, environ):
+        folder = os.path.join(root, str(pid))
+        os.makedirs(folder)
+        for name, data in (("cmdline", cmdline), ("environ", environ)):
+            with open(os.path.join(folder, name), "wb") as handle:
+                handle.write(data)
+
+    def test_only_a_client_without_the_library_counts(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.process(root, 10, b"/x/streaming_client.real\0", b"LD_PRELOAD=/d/sdl_hdr_shim.so\0")
+            self.process(root, 11, b"/bin/sh\0/x/streaming_client\0", b"HOME=/h\0")
+            self.assertIsNone(events.find_unapplied_pid(root))
+            self.process(root, 12, b"/x/streaming_client\0", b"HOME=/h\0")
+            self.assertEqual(events.find_unapplied_pid(root), 12)
+
+
 class FakeInotify:
     """Stands in for inotify, which only exists on Linux. `fire` plays an event."""
 

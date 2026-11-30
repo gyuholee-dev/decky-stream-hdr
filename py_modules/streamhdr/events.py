@@ -117,6 +117,32 @@ def find_streaming_pid(proc_root: str = "/proc") -> Optional[int]:
 
 
 SHELL_NAMES = ("sh", "bash", "dash")
+SHIM_MARK = b"sdl_hdr_shim"  # part of the injected library's name, as found in a wrapped client's LD_PRELOAD
+
+
+def find_unapplied_pid(proc_root: str = "/proc") -> Optional[int]:
+    """The pid of a running streaming client that was started without the plugin's library, if there is one.
+
+    The shell of the wrapper script is not counted: it has not loaded the library yet but is about to."""
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        return None
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc_root, entry, "cmdline"), "rb") as handle:
+                name = os.path.basename(handle.read(4096).split(b"\0")[0].decode("utf-8", "replace"))
+            if name not in CLIENT_NAMES:
+                continue
+            with open(os.path.join(proc_root, entry, "environ"), "rb") as handle:
+                environ = handle.read()
+        except OSError:
+            continue
+        if SHIM_MARK not in environ:
+            return int(entry)
+    return None
 
 
 def is_streaming_client(pid: int, proc_root: str = "/proc") -> bool:
@@ -203,6 +229,7 @@ class Events:
         debounce: float = QUIET_SECONDS,
         age_of: Optional[Callable[[int], Optional[float]]] = None,
         delay: Optional[Callable[[], float]] = None,
+        on_unapplied_end: Callable[[], None] = lambda: None,
     ):
         self._paths = paths
         self._loop = loop
@@ -213,6 +240,8 @@ class Events:
         self._inotify_factory = inotify_factory
         self._pidfd_open = pidfd_open or getattr(os, "pidfd_open", None)
         self._proc_root = proc_root
+        self._on_unapplied_end = on_unapplied_end
+        self._unapplied_fd: Optional[int] = None
         self._delay = delay or (lambda: debounce)  # how long to wait: the controller may change it
         self._absent_interval = 0.0  # how long to wait before looking again while Steam is not running
         self._age_of = age_of or (lambda pid: process_age(pid, proc_root))
@@ -241,8 +270,9 @@ class Events:
         if not self._inotify.watch(self._client_dir, ANY_CHANGE):
             self._log.warning("Cannot watch %s yet; start Steam once and reload the plugin", self._client_dir)
         # A stream may already be running when the plugin starts: look once.
+        # One that runs without our library is not a stream of ours (see watch_unapplied_stream).
         pid = find_streaming_pid(self._proc_root)
-        if pid is not None:
+        if pid is not None and pid != find_unapplied_pid(self._proc_root):
             self._track(pid)
         self._track_steam()
 
@@ -251,6 +281,7 @@ class Events:
             self._timer.cancel()
             self._timer = None
         self._untrack()
+        self._forget_unapplied()
         for pid in list(self._steam_fds):
             self._forget_steam(pid)
         if self._inotify is not None:
@@ -306,6 +337,35 @@ class Events:
         """For changes made from the panel: how long until a Steam that just started has been up long enough."""
         self._track_steam()
         return self._steam_wait()
+
+    # -- a stream that started before the plugin was in place ---------------
+
+    def watch_unapplied_stream(self) -> bool:
+        """True while a stream that started without the plugin runs. Looked for only when asked; once found,
+        its end is waited for. May be called from a worker thread."""
+        if self._unapplied_fd is not None:
+            return True
+        pid = find_unapplied_pid(self._proc_root)
+        if pid is None or self._pidfd_open is None:
+            return False
+        try:
+            fd = self._pidfd_open(pid)
+        except OSError:
+            return False  # it has just ended
+        self._unapplied_fd = fd
+        self._loop.call_soon_threadsafe(self._loop.add_reader, fd, self._unapplied_ended)
+        return True
+
+    def _forget_unapplied(self) -> None:
+        if self._unapplied_fd is None:
+            return
+        self._loop.remove_reader(self._unapplied_fd)
+        os.close(self._unapplied_fd)
+        self._unapplied_fd = None
+
+    def _unapplied_ended(self) -> None:
+        self._forget_unapplied()
+        self._on_unapplied_end()
 
     def _steam_wait(self) -> float:
         """Seconds until the youngest Steam client process is old enough; 0 when there is none or its age is unknown."""

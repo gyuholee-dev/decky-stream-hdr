@@ -45,11 +45,44 @@ class YoungSteamTests(WrapperTestCase):
         controller.set_option("lsfg_enabled", True)
         self.assertFalse(wrapper.is_wrapper(self.paths.client))
         self.assertTrue(os.path.isfile(self.paths.lsfg_flag))
-        self.assertTrue(controller.status()["pending"])
+        self.assertEqual(controller.status()["plugin"], "starting")
         controller.steam_wait = lambda: 0.0
         controller.maintain()
         self.assertTrue(wrapper.is_wrapper(self.paths.client))
-        self.assertFalse(controller.status()["pending"])
+        self.assertEqual(controller.status()["plugin"], "ready")
+
+
+class MissedStreamTests(WrapperTestCase):
+    """A stream that started before the wrapper was in place."""
+
+    def make(self):
+        return Controller(self.paths, Settings(os.path.join(self.tmp, "settings.json")), gamescope_api=FakeGamescope())
+
+    def test_noticed_when_the_panel_opens_and_when_the_wrapper_goes_in(self):
+        controller = self.make()
+        controller.find_unapplied = lambda: True
+        status = controller.panel_status()
+        self.assertEqual((status["plugin"], status["stream"]), ("starting", "missed"))
+        seen = []
+        controller.add_listener(seen.append)
+        controller.maintain()
+        self.assertEqual((seen[-1]["plugin"], seen[-1]["stream"]), ("ready", "missed"))  # still without the plugin
+        controller.on_missed_stream_ended()
+        self.assertEqual(seen[-1]["stream"], "none")
+
+    def test_nothing_to_notice_without_such_a_stream(self):
+        controller = self.make()
+        controller.maintain()
+        self.assertEqual(controller.panel_status()["stream"], "none")
+
+    def test_a_stream_with_the_plugin_replaces_the_missed_one(self):
+        controller = self.make()
+        controller.find_unapplied = lambda: True
+        controller.check_missed_stream()
+        controller.on_streaming_changed(True)
+        self.assertEqual(controller.status()["stream"], "applied")
+        controller.on_streaming_changed(False)
+        self.assertEqual(controller.status()["stream"], "none")
 
 
 class FakeGamescope:
@@ -326,7 +359,7 @@ class HdrActiveTests(WrapperTestCase):
         controller = self.make()
         controller.on_streaming_changed(True)
         self.assertFalse(controller.status()["hdr_active"])
-        self.assertTrue(controller.status()["streaming"])
+        self.assertEqual(controller.status()["stream"], "applied")
 
     def test_not_active_when_the_wrapper_could_not_be_installed(self):
         os.remove(self.paths.client)

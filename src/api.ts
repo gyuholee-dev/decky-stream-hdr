@@ -16,17 +16,23 @@ export interface WrapperStatus {
   enabled: boolean;
 }
 
+// Whether the plugin is in place: a stream that starts while it is "starting" does not get it.
+export type PluginState = "starting" | "ready" | "error";
+
+// The stream that runs now, if any: "applied" has the plugin, "missed" started without it.
+export type StreamState = "none" | "applied" | "missed";
+
 export interface Status {
+  plugin: PluginState;
+  stream: StreamState;
   hdr_enabled: boolean;
   hdr_active: boolean;
-  pending: boolean; // the plugin is not in place yet: a stream started now would not be affected
   lsfg_enabled: boolean;
   lsfg_available: boolean; // LSFG-VK is installed
   saturation: number;
   paper_white: number;
   contrast: number;
   gamma: number; // hundredths: 100 means 1.00
-  streaming: boolean;
   wrapper: WrapperStatus;
   error: ErrorInfo | null;
   look_error: ErrorInfo | null;

@@ -1,4 +1,4 @@
-import { ButtonItem, ConfirmModal, Field, Navigation, PanelSection, PanelSectionRow, showModal } from "@decky/ui";
+import { ButtonItem, ConfirmModal, Field, Navigation, PanelSection, PanelSectionRow, showModal, useQuickAccessVisible } from "@decky/ui";
 import { definePlugin, routerHook } from "@decky/api";
 import { useEffect, useRef } from "react";
 
@@ -10,8 +10,9 @@ import { infoRoute, InfoPage } from "./info-page";
 import { KeepAll } from "./keep-all";
 import { Notice, NoticeTone } from "./notice";
 import { OptionSlider, OptionToggle } from "./option-fields";
-import { useStatus } from "./status";
+import { refresh, useStatus } from "./status";
 import { ErrorInfo, errorText, strings } from "./strings";
+import { NoticeKind, panelView } from "./view";
 
 // Steam scrolls a focused row into view only until its top edge shows, which leaves the last rows half
 // hidden behind the bottom bar. Keeping this much space clear below a focused row fixes that.
@@ -35,20 +36,23 @@ function Footer({ onRequest, frozen }: { onRequest: (request: Promise<Status>) =
   return (
     <>
       <PanelSectionRow>
-        <Field
-          focusable={!frozen}
-          bottomSeparator="none"
-          onActivate={frozen ? undefined : () => Navigation.Navigate(infoRoute)}
-          onClick={frozen ? undefined : () => Navigation.Navigate(infoRoute)}
-          description={
-            <span style={{ display: "flex", justifyContent: "center", alignItems: "center", fontSize: "12px", opacity: frozen ? 0.4 : 1 }}>
-              <span style={{ display: "inline-flex", marginRight: "5px" }}>
-                <InfoIcon />
+        {/* A row's highlight reaches both edges of the panel; this keeps it to the width of the buttons. */}
+        <div style={{ margin: "0 16px" }}>
+          <Field
+            focusable={!frozen}
+            bottomSeparator="none"
+            onActivate={frozen ? undefined : () => Navigation.Navigate(infoRoute)}
+            onClick={frozen ? undefined : () => Navigation.Navigate(infoRoute)}
+            description={
+              <span style={{ display: "flex", justifyContent: "center", alignItems: "center", fontSize: "12px", opacity: frozen ? 0.4 : 1 }}>
+                <span style={{ display: "inline-flex", marginRight: "5px" }}>
+                  <InfoIcon />
+                </span>
+                {strings.infoButton}
               </span>
-              {strings.infoButton}
-            </span>
-          }
-        />
+            }
+          />
+        </div>
       </PanelSectionRow>
       <PanelSectionRow>
         <ButtonItem layout="below" disabled={frozen} onClick={confirmReset}>
@@ -71,13 +75,25 @@ function Message({ text, tone }: { text: string; tone: NoticeTone }) {
 
 function Panel() {
   const { status, failed, send, change } = useStatus();
+  // Opening the panel again reads the status again: that is also when a stream without the plugin is looked for.
+  const visible = useQuickAccessVisible();
+  useEffect(() => {
+    if (visible) refresh();
+  }, [visible]);
 
   if (failed) return <Message tone="error" text={strings.statusUnavailable} />;
   if (!status) return <Message tone="info" text={strings.statusLoading} />;
 
-  const field = { status, change };
-  // Problems come first, right under the header, each in its own red box; while a stream runs a blue box says
-  // why two of the options cannot be changed.
+  const view = panelView(status.plugin, status.stream);
+  const field = { status, view, change };
+  const notices: Record<NoticeKind, string> = {
+    starting: strings.pendingNotice,
+    missedStarting: strings.missedPendingNotice,
+    missedReady: strings.missedReadyNotice,
+    streaming: strings.streamingNotice,
+  };
+  // Problems come first, right under the header, each in its own red box; below them a blue box says why
+  // something is locked.
   const problems = [status.error, status.paper_white_error, status.look_error].filter((error): error is ErrorInfo => error !== null);
 
   return (
@@ -88,14 +104,9 @@ function Panel() {
             <Notice tone="error">{errorText(error)}</Notice>
           </PanelSectionRow>
         ))}
-        {status.pending && (
+        {view.notice && (
           <PanelSectionRow>
-            <Notice tone="info">{strings.pendingNotice}</Notice>
-          </PanelSectionRow>
-        )}
-        {status.streaming && (
-          <PanelSectionRow>
-            <Notice tone="info">{strings.streamingNotice}</Notice>
+            <Notice tone="info">{notices[view.notice]}</Notice>
           </PanelSectionRow>
         )}
         <OptionToggle {...field} name="hdr_enabled" label={strings.hdrToggleLabel} description={strings.hdrToggleDescription} />
@@ -110,8 +121,8 @@ function Panel() {
         <OptionSlider {...field} name="contrast" suffix="%" label={strings.contrastLabel} description={strings.contrastDescription} />
         <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />
         <OptionSlider {...field} name="saturation" suffix="%" label={strings.saturationLabel} description={strings.saturationDescription} />
-        <AnalysisTools status={status} />
-        <Footer onRequest={send} frozen={status.pending} />
+        <AnalysisTools status={status} view={view} />
+        <Footer onRequest={send} frozen={view.lockAll} />
       </PanelSection>
     </>
   );

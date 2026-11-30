@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getStreamInfo, setVisualization, Status, StreamInfo, Visualization } from "./api";
 import { CollapseIcon, ExpandIcon } from "./icon";
 import { strings } from "./strings";
+import type { View } from "./view";
 
 // Remembers whether the section is open; it is closed until the user opens it.
 const OPEN_KEY = "streamhdr.analysis.open";
@@ -68,13 +69,14 @@ function StateRow({ label, value }: { label: string; value: string }) {
 
 interface Props {
   status: Status;
+  view: View;
 }
 
 // The hidden section under the sliders: HDR visualization over the screen, and the stream's properties.
-export function AnalysisTools({ status }: Props) {
+export function AnalysisTools({ status, view }: Props) {
   const [wanted, toggle] = usePersistentOpen();
-  const open = wanted && !status.pending; // shown closed and locked until the plugin is in place
-  const { info, changeVisualization } = useOutsideValues(open, status.streaming);
+  const open = wanted && !view.lockAll; // shown closed while the panel is locked
+  const { info, changeVisualization } = useOutsideValues(open, status.stream === "applied");
   // A value that is not known (no stream, or nothing to read it from) is shown as a dash.
   const known = <T,>(value: T | null | undefined, text: (value: T) => string) => (value == null ? "—" : text(value));
   const options: { data: Visualization; label: string }[] = [
@@ -87,13 +89,20 @@ export function AnalysisTools({ status }: Props) {
 
   return (
     <>
-      <style>{".streamhdr-collapse button { height: 24px !important; min-height: 24px !important; padding: 0 !important; display: flex !important; align-items: center !important; justify-content: center !important; }"}</style>
+      <style>{".streamhdr-collapse button { height: 24px !important; min-height: 24px !important; padding: 0 !important; display: flex !important; align-items: center !important; justify-content: center !important; } .streamhdr-collapse-title > div { padding-bottom: 0 !important; }"}</style>
       <PanelSectionRow>
-        <Field label={strings.analysisTitle} bottomSeparator="none" />
+        <div className="streamhdr-collapse-title">
+          <Field
+            // Only this title is centered; the label takes the whole row so that it can be.
+            label={<div style={{ width: "100%", textAlign: "center" }}>{strings.analysisTitle}</div>}
+            childrenLayout="below"
+            bottomSeparator="none"
+          />
+        </div>
       </PanelSectionRow>
       <PanelSectionRow>
         <div className="streamhdr-collapse">
-          <ButtonItem layout="below" bottomSeparator={open ? "none" : "standard"} disabled={status.pending} onClick={toggle}>
+          <ButtonItem layout="below" bottomSeparator={open ? "none" : "standard"} disabled={view.lockAll} onClick={toggle}>
             {open ? <CollapseIcon /> : <ExpandIcon />}
           </ButtonItem>
         </div>

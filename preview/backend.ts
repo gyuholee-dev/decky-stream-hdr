@@ -6,7 +6,10 @@ import options from "streamhdr-options";
 export interface PreviewStatus {
   hdr_enabled: boolean;
   hdr_active: boolean;
+  plugin: "starting" | "ready" | "error";
+  stream: "none" | "applied" | "missed";
   pending: boolean;
+  missed_stream: boolean;
   lsfg_enabled: boolean;
   lsfg_available: boolean;
   saturation: number;
@@ -38,7 +41,10 @@ const defaults = Object.fromEntries(optionNames.map((name) => [name, options[nam
 const state: PreviewStatus = {
   ...defaults,
   hdr_active: false,
+  plugin: "ready",
+  stream: "none",
   pending: false,
+  missed_stream: false,
   lsfg_available: true,
   streaming: false,
   wrapper: {
@@ -93,6 +99,9 @@ const frozen = (name: OptionName) => state.streaming && Boolean((options[name] a
 const handlers: Record<string, (...args: any[]) => PreviewStatus> = {
   get_status: () => ({
     ...state,
+    // The knobs below (streaming, pending, missed_stream, error) combine into the two states, as in the backend.
+    plugin: state.error ? "error" : state.pending ? "starting" : "ready",
+    stream: state.streaming ? "applied" : state.missed_stream ? "missed" : "none",
     hdr_active: state.streaming && state.hdr_enabled,
     wrapper: { ...state.wrapper },
   }),

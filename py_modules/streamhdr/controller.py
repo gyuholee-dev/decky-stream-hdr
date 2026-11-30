@@ -46,6 +46,8 @@ class Controller:
         self.look_error: Optional[Dict[str, Any]] = None
         self.paper_white_error: Optional[Dict[str, Any]] = None
         self.streaming = False
+        self.missed_stream = False  # a stream that started without the plugin is still running
+        self.find_unapplied: Callable[[], bool] = lambda: False  # see Events.watch_unapplied_stream
         self._stream_paper_white = 0  # the paper white the running stream started with
         # The visualization chosen in the panel. It is an override laid over whatever is drawn otherwise (Steam's
         # developer menu included), so it starts at "off" and does not reflect what others have turned on.
@@ -191,6 +193,20 @@ class Controller:
             except Exception as exc:  # a broken listener must not break the controller
                 self.log.error("Status listener failed: %s", exc)
 
+    def check_missed_stream(self) -> None:
+        """A stream started before the wrapper was in place gets nothing from the plugin until it is restarted."""
+        if not self.streaming and self.find_unapplied():
+            self.missed_stream = True
+
+    def panel_status(self) -> Dict[str, Any]:
+        """The status for a panel that has just been opened."""
+        self.check_missed_stream()
+        return self.status()
+
+    def on_missed_stream_ended(self) -> None:
+        self.missed_stream = False
+        self._changed()
+
     def maintain(self) -> None:
         """Called when the files the wrapper relies on changed and stayed quiet: Steam may have restored its
         own client. Puts the wrapper back, unless Steam keeps undoing it."""
@@ -203,6 +219,7 @@ class Controller:
                 self.apply_hdr(enabled)
                 if self.error is None and previous is None:
                     self.log.info("Reinstalled the streaming client wrapper")
+                self.check_missed_stream()
         self._changed()
 
     def on_steam_exited(self) -> None:
@@ -274,6 +291,8 @@ class Controller:
     def on_streaming_changed(self, streaming: bool) -> None:
         """Called when a stream starts or ends."""
         self.streaming = streaming
+        if streaming:
+            self.missed_stream = False  # a stream with the plugin has started, so the one without it is over
         self.log.info("Streaming %s", "started" if streaming else "ended")
         if streaming:
             self._stream_paper_white = self.settings.get("paper_white")
@@ -397,10 +416,11 @@ class Controller:
             "contrast": self.settings.get("contrast"),
             "gamma": self.settings.get("gamma"),
             "paper_white": self.settings.get("paper_white"),
-            "streaming": self.streaming,
             "wrapper": wrapper_state,
-            # Not installed yet and nothing wrong: streams started now are not affected by the plugin.
-            "pending": not wrapper_state["wrapped"] and self.error is None,
+            # Two separate things, which the panel combines (see src/view.ts): whether the plugin is in place...
+            "plugin": "error" if self.error else "ready" if wrapper_state["wrapped"] else "starting",
+            # ...and whether a stream runs, with the plugin ("applied") or without it ("missed").
+            "stream": "applied" if self.streaming else "missed" if self.missed_stream else "none",
             "error": self.error,
             "look_error": self.look_error,
             "paper_white_error": self.paper_white_error,

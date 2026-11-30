@@ -20,6 +20,7 @@ function Preview() {
   const [streaming, setStreaming] = useState(false);
   const [lsfg, setLsfg] = useState(true);
   const [pending, setPending] = useState(false);
+  const [missed, setMissed] = useState(false);
   const [error, setError] = useState("");
   const [saturationError, setSaturationError] = useState("");
   const [latency, setLatency] = useState(knobs.latencyMs);
@@ -103,6 +104,17 @@ function Preview() {
             }}
           />
           Not ready yet
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={missed}
+            onChange={(event) => {
+              patchState({ missed_stream: event.target.checked });
+              setMissed(event.target.checked);
+            }}
+          />
+          Stream started without the plugin
         </label>
         <label>
           HDR problem

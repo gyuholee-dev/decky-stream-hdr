@@ -111,6 +111,8 @@ export const en = {
     repository: "Repository",
   },
   pendingNotice: "StreamHDR is starting up. You'll be good to stream in a moment.",
+  missedPendingNotice: "This stream is running without StreamHDR. Hang on while it finishes starting up.",
+  missedReadyNotice: "Restart the stream to apply StreamHDR.",
   streamingNotice: "Steam is currently streaming. HDR Streaming and Frame Generation can't be changed until the stream ends.",
   statusLoading: "Loading...",
   statusUnavailable: "Can't connect to the plugin. Please reload the plugin.",

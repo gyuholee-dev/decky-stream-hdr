@@ -1,5 +1,5 @@
 import { addEventListener, removeEventListener } from "@decky/api";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { getStatus, Status } from "./api";
 
@@ -7,57 +7,74 @@ import { getStatus, Status } from "./api";
 // an event must not put an older value back.
 const USER_VALUES = ["hdr_enabled", "lsfg_enabled", "paper_white", "contrast", "gamma", "saturation"] as const;
 
-// The backend's status, kept up to date: it is read once when the component appears, and after that the
-// backend sends an event whenever something changes on its own (a stream starts or ends, the wrapper is
-// repaired). Nothing asks the backend over and over.
+// One store for every part of the panel. The backend holds the truth: it is read when a part appears or the
+// panel is opened, and afterwards the backend sends an event whenever something changes on its own.
+// Nothing asks the backend over and over.
+interface Snapshot {
+  status?: Status;
+  failed: boolean;
+}
+
+let snapshot: Snapshot = { failed: false };
+const subscribers = new Set<() => void>();
+let latest = 0; // number of the newest change request
+let pending = 0; // change requests that have not been answered yet
+
+function publish(next: Partial<Snapshot>) {
+  snapshot = { ...snapshot, ...next };
+  subscribers.forEach((subscriber) => subscriber());
+}
+
+// A status that did not answer a change of the user's: it must not undo a change that is still on its way.
+function receive(next: Status) {
+  const previous = snapshot.status;
+  if (!previous || pending === 0) return publish({ status: next });
+  const kept: Partial<Status> = {};
+  for (const key of USER_VALUES) Object.assign(kept, { [key]: previous[key] });
+  publish({ status: { ...next, ...kept } });
+}
+
+export function refresh() {
+  getStatus()
+    .then(receive)
+    .catch(() => publish({ failed: true }));
+}
+
+function subscribe(subscriber: () => void) {
+  if (subscribers.size === 0) addEventListener<[Status]>("status", receive);
+  subscribers.add(subscriber);
+  return () => {
+    subscribers.delete(subscriber);
+    if (subscribers.size === 0) {
+      removeEventListener("status", receive);
+      snapshot = { failed: false }; // start afresh the next time the panel appears
+    }
+  };
+}
+
+// A reply that a newer change has overtaken is dropped, or a control would jump back to an old value
+// while the user is still dragging it.
+function send(request: Promise<Status>) {
+  const id = ++latest;
+  pending += 1;
+  request
+    .then((reply) => {
+      if (id === latest) publish({ status: reply });
+    })
+    .catch(() => publish({ failed: true }))
+    .finally(() => {
+      pending -= 1;
+    });
+}
+
+// Shows a change at once, then sends it to the backend.
+function change(patch: Partial<Status>, request: Promise<Status>) {
+  if (snapshot.status) publish({ status: { ...snapshot.status, ...patch } });
+  send(request);
+}
+
 export function useStatus() {
-  const [status, setStatus] = useState<Status | undefined>();
-  const [failed, setFailed] = useState(false);
-  const latest = useRef(0); // number of the newest request
-  const pending = useRef(0); // requests that have not been answered yet
-
-  useEffect(() => {
-    let alive = true;
-    getStatus()
-      .then((current) => alive && setStatus((previous) => previous ?? current))
-      .catch(() => alive && setFailed(true));
-
-    const onEvent = (next: Status) => {
-      if (!alive) return;
-      setStatus((previous) => {
-        if (!previous || pending.current === 0) return next;
-        const kept: Partial<Status> = {};
-        for (const key of USER_VALUES) Object.assign(kept, { [key]: previous[key] });
-        return { ...next, ...kept };
-      });
-    };
-    addEventListener<[Status]>("status", onEvent);
-    return () => {
-      alive = false;
-      removeEventListener("status", onEvent);
-    };
-  }, []);
-
-  // A reply that a newer change has overtaken is dropped, or a control would jump back to an old value
-  // while the user is still dragging it.
-  const send = (request: Promise<Status>) => {
-    const id = ++latest.current;
-    pending.current += 1;
-    request
-      .then((reply) => {
-        if (id === latest.current) setStatus(reply);
-      })
-      .catch(() => setFailed(true))
-      .finally(() => {
-        pending.current -= 1;
-      });
-  };
-
-  // Shows a change at once, then sends it to the backend.
-  const change = (patch: Partial<Status>, request: Promise<Status>) => {
-    setStatus((current) => (current ? { ...current, ...patch } : current));
-    send(request);
-  };
-
+  const { status, failed } = useSyncExternalStore(subscribe, () => snapshot);
+  useEffect(refresh, []);
   return { status, failed, send, change };
 }

@@ -3,10 +3,13 @@ import options from "streamhdr-options";
 
 import { setOption, Status } from "./api";
 import { KeepAll } from "./keep-all";
+import type { View } from "./view";
 
-// What a field needs from the panel: the current status and a way to show a change at once and send it on.
+// What a field needs from the panel: the current status, what is locked, and a way to show a change at once and
+// send it on.
 export interface FieldContext {
   status: Status;
+  view: View;
   change: (patch: Partial<Status>, request: Promise<Status>) => void;
 }
 
@@ -22,15 +25,15 @@ interface Texts {
 type ToggleName = "hdr_enabled" | "lsfg_enabled";
 
 // `unavailable` shows the switch off and greyed out, for something this device cannot do.
-export function OptionToggle({ name, status, change, label, description, unavailable }: FieldContext & Texts & { name: ToggleName; unavailable?: boolean }) {
+export function OptionToggle({ name, status, view, change, label, description, unavailable }: FieldContext & Texts & { name: ToggleName; unavailable?: boolean }) {
   return (
     <PanelSectionRow>
       <ToggleField
         label={label}
         description={<KeepAll>{description}</KeepAll>}
-        // Until the plugin is in place, HDR is shown off: a stream started now would not get it.
-        checked={!unavailable && !(status.pending && name === "hdr_enabled") && status[name]}
-        disabled={status.pending || unavailable || (options[name].frozenWhileStreaming && status.streaming)}
+        // While locked, HDR is shown off: the stream does not get it.
+        checked={!unavailable && !(view.lockAll && name === "hdr_enabled") && status[name]}
+        disabled={view.lockAll || unavailable || (view.lockStreamFrozen && options[name].frozenWhileStreaming)}
         onChange={(enabled: boolean) => change({ [name]: enabled }, setOption(name, enabled))}
       />
     </PanelSectionRow>
@@ -45,7 +48,7 @@ function paddingZeros(shown: number, decimals: number): string {
   return padded.startsWith(plain) ? padded.slice(plain.length) : "";
 }
 
-export function OptionSlider({ name, suffix, status, change, label, description }: FieldContext & Texts & { name: SliderName; suffix?: string }) {
+export function OptionSlider({ name, suffix, status, view, change, label, description }: FieldContext & Texts & { name: SliderName; suffix?: string }) {
   const spec = options[name];
   const scale = spec.scale ?? 1; // gamma is stored in hundredths and shown as the plain number
   const shown = status[name] / scale;
@@ -56,7 +59,7 @@ export function OptionSlider({ name, suffix, status, change, label, description 
         label={label}
         description={<KeepAll>{description}</KeepAll>}
         value={shown}
-        disabled={status.pending || (spec.frozenWhileStreaming && status.streaming)}
+        disabled={view.lockAll || (view.lockStreamFrozen && spec.frozenWhileStreaming)}
         min={spec.min / scale}
         max={spec.max / scale}
         step={spec.step / scale}

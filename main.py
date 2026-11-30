@@ -52,10 +52,12 @@ class Plugin:
             on_files_changed=lambda: react(self.controller.maintain),
             on_steam_exit=lambda: react(self.controller.on_steam_exited),
             delay=self.controller.settle_seconds,
+            on_unapplied_end=lambda: react(self.controller.on_missed_stream_ended),
             logger=decky.logger,
         )
         self.controller.steam_running = self.events.steam_running
         self.controller.steam_wait = self.events.seconds_to_wait
+        self.controller.find_unapplied = self.events.watch_unapplied_stream
         self.events.start()
         # The wrapper is installed by the first check, once the files have been quiet for a while.
         self.events.request_check()
@@ -72,7 +74,7 @@ class Plugin:
         await asyncio.get_running_loop().run_in_executor(None, self.controller.uninstall)
 
     async def get_status(self):
-        return self.controller.status()
+        return await asyncio.get_running_loop().run_in_executor(None, self.controller.panel_status)
 
     async def set_option(self, name: str, value):
         return await asyncio.get_running_loop().run_in_executor(None, self.controller.set_option, name, value)

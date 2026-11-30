@@ -5,7 +5,7 @@ import { strings } from "./strings";
 // whether HDR is being requested ("HDR") or not ("SDR").
 export function TitleView() {
   const { status } = useStatus();
-  const streaming = status?.streaming ?? false;
+  const streaming = status?.stream === "applied";
   const hdrActive = status?.hdr_active ?? false;
 
   return (
