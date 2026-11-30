@@ -126,14 +126,6 @@ def _analysis_effect_set(env_file: str, run: Runner) -> bool:
     return ANALYSIS_EFFECT in _run_xprop([EFFECT_ATOM], env_file, run)
 
 
-def get_visualization(env_file: str, run: Runner = subprocess.run) -> str:
-    """What is drawn right now, whoever asked for it (Steam's developer menu uses the same properties)."""
-    if _analysis_effect_set(env_file, run):
-        return "analysis"
-    value = _get_cardinal(HEATMAP_ATOM, env_file, run)
-    return next((name for name, number in HEATMAPS.items() if number == value), "off")
-
-
 def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run) -> None:
     if mode == "analysis":
         _set_cardinal(HEATMAP_ATOM, 0, env_file, run)

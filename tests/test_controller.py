@@ -75,11 +75,6 @@ class FakeGamescope:
             raise gamescope.GamescopeError("env_missing", "no gamescope")
         return self.look
 
-    def get_visualization(self, env_file):
-        if self.fail:
-            raise gamescope.GamescopeError("env_missing", "no gamescope")
-        return getattr(self, "visualization", "off")
-
     def set_visualization(self, mode, env_file):
         if self.fail:
             raise gamescope.GamescopeError("env_missing", "no gamescope")
@@ -116,9 +111,20 @@ class StreamInfoTests(WrapperTestCase):
         controller.set_option("paper_white", 300)
         self.assertEqual(controller.stream_info()["peak"], 735.0 * 300 / 200)
 
-    def test_visualization_is_turned_off_when_the_plugin_unloads(self):
+    def test_visualization_is_drawn_only_while_streaming(self):
         controller = self.make()
         self.assertEqual(controller.set_visualization("heatmap")["visualization"], "heatmap")
+        self.assertNotIn("visualization", [call[0] for call in self.gs.calls])  # no stream: the screen is untouched
+        controller.on_streaming_changed(True)
+        self.assertEqual(self.gs.visualization, "heatmap")
+        controller.on_streaming_changed(False)
+        self.assertEqual(self.gs.visualization, "off")
+        self.assertEqual(controller.stream_info()["visualization"], "heatmap")  # the choice stays for the next one
+
+    def test_visualization_is_turned_off_when_the_plugin_unloads(self):
+        controller = self.make()
+        controller.on_streaming_changed(True)
+        controller.set_visualization("heatmap")
         controller.stop()
         self.assertEqual(self.gs.visualization, "off")
 
@@ -128,10 +134,12 @@ class StreamInfoTests(WrapperTestCase):
         controller.stop()
         self.assertNotIn("visualization", [call[0] for call in self.gs.calls])
 
-    def test_unreachable_gamescope_gives_no_display_value(self):
+    def test_visualization_shows_only_what_was_chosen_here(self):
         controller = self.make()
-        self.gs.fail = True
-        self.assertIsNone(controller.stream_info()["visualization"])
+        self.gs.visualization = "heatmap"  # turned on by someone else, e.g. Steam's developer menu
+        self.assertEqual(controller.stream_info()["visualization"], "off")
+        self.assertEqual(controller.set_visualization("analysis")["visualization"], "analysis")
+
 
 
 class ControllerTests(WrapperTestCase):

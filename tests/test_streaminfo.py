@@ -88,13 +88,11 @@ class AtomTest(unittest.TestCase):
             gamescope.set_visualization("analysis", env, run=run)
             self.assertEqual(calls[-1][-1], gamescope.ANALYSIS_EFFECT)
             state["effect"] = gamescope.ANALYSIS_EFFECT
-            self.assertEqual(gamescope.get_visualization(env, run=run), "analysis")
             state["effect"] = ""
             for mode, number in (("heatmap", 3), ("heatmap_extended", 1), ("heatmap_classic", 2)):
                 gamescope.set_visualization(mode, env, run=run)
                 self.assertEqual(calls[-1][-1], str(number))
                 state["heatmap"] = str(number)
-                self.assertEqual(gamescope.get_visualization(env, run=run), mode)
             state["effect"] = gamescope.ANALYSIS_EFFECT
             del calls[:]
             gamescope.set_visualization("off", env, run=run)

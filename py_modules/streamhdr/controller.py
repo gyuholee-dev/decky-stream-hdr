@@ -47,6 +47,9 @@ class Controller:
         self.paper_white_error: Optional[Dict[str, Any]] = None
         self.streaming = False
         self._stream_paper_white = 0  # the paper white the running stream started with
+        # The visualization chosen in the panel. It is an override laid over whatever is drawn otherwise (Steam's
+        # developer menu included), so it starts at "off" and does not reflect what others have turned on.
+        self._visualization = "off"
         self._visualization_set = False  # True while a visualization turned on here may be showing
         self._listeners: List[Callable[[Dict[str, Any]], None]] = []
         self._look_applied = False  # True while the color LUT atom is set by us
@@ -74,7 +77,7 @@ class Controller:
 
     def stop(self) -> None:
         """Called when the plugin unloads: put Steam's original client and the display back."""
-        self._remove_visualization()
+        self._clear_visualization()
         self._remove_look()
         try:
             if wrapper.restore(self.paths):
@@ -83,7 +86,7 @@ class Controller:
             self.log.error("Could not restore the streaming client: %s", exc)
 
     def uninstall(self) -> None:
-        self._remove_visualization()
+        self._clear_visualization()
         self._remove_look()
         try:
             wrapper.uninstall(self.paths)
@@ -275,8 +278,10 @@ class Controller:
         if streaming:
             self._stream_paper_white = self.settings.get("paper_white")
             self.apply_look()
+            self._apply_visualization()
         else:
             self._remove_look()
+            self._clear_visualization()
         self._changed()
 
     def apply_look(self) -> None:
@@ -330,21 +335,31 @@ class Controller:
             info["host_gamut"] = streaminfo.read_host_gamut(self.paths.host_gamut)
             if info["colorspace"] == "HDR10":
                 info["peak"] = self._stream_peak()
-        info["visualization"] = self._read_display(self.gs.get_visualization)
+        info["visualization"] = self._visualization
         return info
 
     def set_visualization(self, mode: str) -> Dict[str, Any]:
-        """Turns HDR visualization over the screen on or off. It is not saved: it ends with the plugin."""
+        """Chooses the HDR visualization. Like the color adjustment it belongs to the stream: it is drawn only
+        while one runs, so that local games are not touched. It is not saved: it ends with the plugin."""
         if mode in gamescope.VISUALIZATIONS:
-            try:
-                self._visualization_set = mode != "off" or self._visualization_set
-                self.gs.set_visualization(mode, self.paths.gamescope_env)
-                self._visualization_set = mode != "off"
-            except gamescope.GamescopeError as exc:
-                self.log.error("Could not change the HDR visualization: %s", exc)
+            self._visualization = mode
+            if mode == "off":
+                self._clear_visualization()
+            elif self.streaming:
+                self._apply_visualization()
         return self.stream_info()
 
-    def _remove_visualization(self) -> None:
+    def _apply_visualization(self) -> None:
+        if self._visualization == "off":
+            return
+        self._visualization_set = True  # even when it fails part of the way
+        try:
+            self.gs.set_visualization(self._visualization, self.paths.gamescope_env)
+        except gamescope.GamescopeError as exc:
+            self.log.error("Could not change the HDR visualization: %s", exc)
+
+    def _clear_visualization(self) -> None:
+        """Takes off what this plugin put on the screen; anything it did not turn on is left alone."""
         if not self._visualization_set:
             return
         try:
@@ -359,14 +374,6 @@ class Controller:
         start = self._stream_paper_white or self.settings.get("paper_white")
         peak = streaminfo.parse_peak(streaminfo.read_tail(self.paths.console_log), start)
         return None if peak is None else peak * self.settings.get("paper_white") / start
-
-    def _read_display(self, read: Callable[[str], Any]) -> Any:
-        try:
-            return read(self.paths.gamescope_env)
-        except gamescope.GamescopeError:
-            return None
-
-    # -- status ----------------------------------------------------------
 
     def status(self) -> Dict[str, Any]:
         wrapper_state = wrapper.status(self.paths)
