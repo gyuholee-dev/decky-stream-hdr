@@ -1,9 +1,8 @@
 import { ButtonItem, DropdownItem, Field, PanelSectionRow, useQuickAccessVisible } from "@decky/ui";
 import { useEffect, useState } from "react";
 
-import { getStreamInfo, PerformanceOverlay, setVisualization, Status, StreamInfo, Visualization } from "./api";
+import { getStreamInfo, setVisualization, Status, StreamInfo, Visualization } from "./api";
 import { CollapseIcon, ExpandIcon } from "./icon";
-import { readOverlay, writeOverlay } from "./overlay";
 import { strings } from "./strings";
 
 // Remembers whether the section is open; it is closed until the user opens it.
@@ -35,12 +34,10 @@ const UNKNOWN: StreamInfo = { visualization: null, host_gamut: null, colorspace:
 function useOutsideValues(open: boolean, streaming: boolean) {
   const visible = useQuickAccessVisible();
   const [info, setInfo] = useState<StreamInfo>(UNKNOWN);
-  const [overlay, setOverlay] = useState<PerformanceOverlay | null>(null);
 
   useEffect(() => {
     if (!open || !visible) return;
     let alive = true;
-    setOverlay(readOverlay());
     getStreamInfo()
       .then((current) => alive && setInfo(current))
       .catch(() => alive && setInfo(UNKNOWN));
@@ -49,17 +46,13 @@ function useOutsideValues(open: boolean, streaming: boolean) {
     };
   }, [open, visible, streaming]);
 
-  const changeOverlay = (level: PerformanceOverlay) => {
-    writeOverlay(level);
-    setOverlay(readOverlay());
-  };
   const changeVisualization = (mode: Visualization) => {
     setInfo((current) => ({ ...current, visualization: mode }));
     setVisualization(mode)
       .then(setInfo)
       .catch(() => setInfo(UNKNOWN));
   };
-  return { info, overlay, changeOverlay, changeVisualization };
+  return { info, changeVisualization };
 }
 
 // One read-only line of the state list. It can be focused so that the pad can scroll down to it.
@@ -80,7 +73,7 @@ interface Props {
 // The hidden section under the sliders: HDR visualization over the screen, and the stream's properties.
 export function AnalysisTools({ status }: Props) {
   const [open, toggle] = usePersistentOpen();
-  const { info, overlay, changeOverlay, changeVisualization } = useOutsideValues(open, status.streaming);
+  const { info, changeVisualization } = useOutsideValues(open, status.streaming);
   // A value that is not known (no stream, or nothing to read it from) is shown as a dash.
   const known = <T,>(value: T | null | undefined, text: (value: T) => string) => (value == null ? "—" : text(value));
   const options: { data: Visualization; label: string }[] = [
@@ -89,12 +82,6 @@ export function AnalysisTools({ status }: Props) {
     { data: "heatmap", label: strings.visualizationHeatmap },
     { data: "heatmap_extended", label: strings.visualizationHeatmapExtended },
     { data: "heatmap_classic", label: strings.visualizationHeatmapClassic },
-  ];
-
-  const overlayOptions: { data: PerformanceOverlay; label: string }[] = [
-    { data: "off", label: strings.overlayOff },
-    { data: "icon", label: strings.overlayIcon },
-    { data: "details", label: strings.overlayDetails },
   ];
 
   return (
@@ -115,22 +102,11 @@ export function AnalysisTools({ status }: Props) {
           <PanelSectionRow>
             <DropdownItem
               label={strings.visualizationLabel}
-              description={strings.visualizationDescription}
               rgOptions={options}
               selectedOption={info.visualization ?? "off"}
               onChange={(option) => changeVisualization(option.data)}
             />
           </PanelSectionRow>
-          {overlay !== null && (
-            <PanelSectionRow>
-              <DropdownItem
-                label={strings.overlayLabel}
-                rgOptions={overlayOptions}
-                selectedOption={overlay}
-                onChange={(option) => changeOverlay(option.data)}
-              />
-            </PanelSectionRow>
-          )}
           <StateRow label={strings.statePeakLabel} value={known(info.peak, (peak) => `${Math.round(peak)} nits`)} />
           <StateRow label={strings.stateHostGamutLabel} value={known(info.host_gamut, String)} />
           <StateRow label={strings.stateClientGamutLabel} value={known(info.colorspace, (space) => (space === "HDR10" ? "BT.2020 HDR" : "BT.709 SDR"))} />

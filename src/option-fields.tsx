@@ -21,14 +21,15 @@ interface Texts {
 // file the backend uses, so they cannot drift apart. Only the texts and the unit are decided here.
 type ToggleName = "hdr_enabled" | "lsfg_enabled";
 
-export function OptionToggle({ name, status, change, label, description }: FieldContext & Texts & { name: ToggleName }) {
+// `unavailable` shows the switch off and greyed out, for something this device cannot do.
+export function OptionToggle({ name, status, change, label, description, unavailable }: FieldContext & Texts & { name: ToggleName; unavailable?: boolean }) {
   return (
     <PanelSectionRow>
       <ToggleField
         label={label}
         description={<KeepAll>{description}</KeepAll>}
-        checked={status[name]}
-        disabled={options[name].frozenWhileStreaming && status.streaming}
+        checked={!unavailable && status[name]}
+        disabled={unavailable || (options[name].frozenWhileStreaming && status.streaming)}
         onChange={(enabled: boolean) => change({ [name]: enabled }, setOption(name, enabled))}
       />
     </PanelSectionRow>

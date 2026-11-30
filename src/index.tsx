@@ -94,9 +94,13 @@ function Panel() {
           </PanelSectionRow>
         )}
         <OptionToggle {...field} name="hdr_enabled" label={strings.hdrToggleLabel} description={strings.hdrToggleDescription} />
-        {status.lsfg_available && (
-          <OptionToggle {...field} name="lsfg_enabled" label={strings.lsfgToggleLabel} description={strings.lsfgToggleDescription} />
-        )}
+        <OptionToggle
+          {...field}
+          name="lsfg_enabled"
+          label={strings.lsfgToggleLabel}
+          description={status.lsfg_available ? strings.lsfgToggleDescription : strings.lsfgUnavailableDescription}
+          unavailable={!status.lsfg_available}
+        />
         <OptionSlider {...field} name="paper_white" suffix=" nits" label={strings.paperWhiteLabel} description={strings.paperWhiteDescription} />
         <OptionSlider {...field} name="contrast" suffix="%" label={strings.contrastLabel} description={strings.contrastDescription} />
         <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />

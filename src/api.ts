@@ -8,9 +8,6 @@ export type OptionName = "hdr_enabled" | "lsfg_enabled" | "paper_white" | "contr
 // What is drawn over the screen to inspect HDR.
 export type Visualization = "off" | "analysis" | "heatmap" | "heatmap_extended" | "heatmap_classic";
 
-// Steam's performance overlay of a stream.
-export type PerformanceOverlay = "off" | "icon" | "details";
-
 export interface WrapperStatus {
   client_found: boolean;
   wrapped: boolean;

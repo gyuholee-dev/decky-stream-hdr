@@ -18,6 +18,7 @@ function Preview() {
   const [remountKey, setRemountKey] = useState(0);
   const [unreachable, setUnreachable] = useState(knobs.unreachable);
   const [streaming, setStreaming] = useState(false);
+  const [lsfg, setLsfg] = useState(true);
   const [error, setError] = useState("");
   const [saturationError, setSaturationError] = useState("");
   const [latency, setLatency] = useState(knobs.latencyMs);
@@ -79,6 +80,17 @@ function Preview() {
             }}
           />
           Streaming now
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={lsfg}
+            onChange={(event) => {
+              patchState({ lsfg_available: event.target.checked });
+              setLsfg(event.target.checked);
+            }}
+          />
+          LSFG-VK installed
         </label>
         <label>
           HDR problem
