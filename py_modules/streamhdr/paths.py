@@ -11,6 +11,8 @@ FLAG_NAME = "enabled"
 PAPER_WHITE_NAME = "paper_white"
 STREAM_EVENT_NAME = "stream_event"
 TEMPLATE_NAME = "streaming_client.sh.tmpl"
+# Where the streaming client writes its own log.
+CLIENT_LOG = "/tmp/streaming_client.log"
 
 # Where Steam keeps its files, in the order they are tried. The first is the usual place (SteamOS and
 # most distributions); the others are links or older locations that point at the same folder.
@@ -45,6 +47,9 @@ class Paths:
     # Files shipped inside the plugin package.
     shim_src: str
     template: str
+    # Logs that tell what the running stream looks like.
+    client_log: str
+    console_log: str
 
     @staticmethod
     def for_user(home: str, plugin_dir: str, uid: Optional[int] = None) -> "Paths":
@@ -63,4 +68,7 @@ class Paths:
             gamescope_env="/run/user/%d/gamescope-environment" % uid,
             shim_src=os.path.join(plugin_dir, "bin", SHIM_NAME),
             template=os.path.join(plugin_dir, "py_modules", "streamhdr", TEMPLATE_NAME),
+            client_log=CLIENT_LOG,
+            # the client sits in <Steam>/steamrt64/
+            console_log=os.path.join(os.path.dirname(os.path.dirname(client)), "logs", "console-linux.txt"),
         )

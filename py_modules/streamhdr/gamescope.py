@@ -3,12 +3,26 @@ from __future__ import annotations
 
 import os
 import re
+import struct
 import subprocess
 from typing import Callable, Dict, Optional
 
 from .errors import CodedError
 
 ATOM = "GAMESCOPE_COLOR_LOOK_PQ"
+# Read only: whether the display is driven in HDR, and the gain of the brightness slider in HDR.
+HDR_OUTPUT_ATOM = "GAMESCOPE_HDR_OUTPUT_FEEDBACK"
+HDR_GAIN_ATOM = "GAMESCOPE_HDR_INPUT_GAIN"
+# HDR visualization over the whole screen: gamescope's own heatmap, or the analysis technique of the Lilium
+# ReShade effect that comes with gamescope.
+HEATMAP_ATOM = "GAMESCOPE_DEBUG_HDR_HEATMAP"
+EFFECT_ATOM = "GAMESCOPE_RESHADE_EFFECT"
+TECHNIQUE_ATOM = "GAMESCOPE_RESHADE_TECHNIQUE_IDX"
+ANALYSIS_EFFECT = "lilium__hdr_analysis.fx"
+ANALYSIS_TECHNIQUE = 1
+# The value of the heatmap property for each heatmap, as Steam's "HDR Debug Visualization" setting writes it.
+HEATMAPS = {"heatmap": 3, "heatmap_extended": 1, "heatmap_classic": 2}
+VISUALIZATIONS = ("off", "analysis") + tuple(HEATMAPS)
 ENVIRONMENT_FILE = "gamescope-environment"
 # When nothing tells us where gamescope's X server is, use the display that gamescope sessions
 # normally give it (other plugins that talk to gamescope rely on the same value).
@@ -101,3 +115,46 @@ def get_look(env_file: str, run: Runner = subprocess.run) -> Optional[str]:
     output = _run_xprop([ATOM], env_file, run)
     match = re.search(r'=\s*"(.*)"', output)
     return match.group(1) if match else None
+
+
+def _get_cardinal(atom: str, env_file: str, run: Runner) -> Optional[int]:
+    match = re.search(r"=\s*(\d+)", _run_xprop([atom], env_file, run))
+    return int(match.group(1)) if match else None
+
+
+def get_hdr_output(env_file: str, run: Runner = subprocess.run) -> Optional[bool]:
+    value = _get_cardinal(HDR_OUTPUT_ATOM, env_file, run)
+    return None if value is None else bool(value)
+
+
+def get_hdr_input_gain(env_file: str, run: Runner = subprocess.run) -> Optional[float]:
+    """gamescope stores the gain as the bits of a 32-bit float."""
+    value = _get_cardinal(HDR_GAIN_ATOM, env_file, run)
+    return None if value is None else struct.unpack("<f", struct.pack("<I", value & 0xFFFFFFFF))[0]
+
+
+def _set_cardinal(atom: str, value: int, env_file: str, run: Runner) -> None:
+    _run_xprop(["-f", atom, "32c", "-set", atom, str(value)], env_file, run)
+
+
+def _analysis_effect_set(env_file: str, run: Runner) -> bool:
+    return ANALYSIS_EFFECT in _run_xprop([EFFECT_ATOM], env_file, run)
+
+
+def get_visualization(env_file: str, run: Runner = subprocess.run) -> str:
+    """What is drawn right now, whoever asked for it (Steam's developer menu uses the same properties)."""
+    if _analysis_effect_set(env_file, run):
+        return "analysis"
+    value = _get_cardinal(HEATMAP_ATOM, env_file, run)
+    return next((name for name, number in HEATMAPS.items() if number == value), "off")
+
+
+def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run) -> None:
+    if mode == "analysis":
+        _set_cardinal(HEATMAP_ATOM, 0, env_file, run)
+        _set_cardinal(TECHNIQUE_ATOM, ANALYSIS_TECHNIQUE, env_file, run)
+        _run_xprop(["-f", EFFECT_ATOM, "8u", "-set", EFFECT_ATOM, ANALYSIS_EFFECT], env_file, run)
+        return
+    if _analysis_effect_set(env_file, run):  # another effect someone else applied is left alone
+        _run_xprop(["-remove", EFFECT_ATOM], env_file, run)
+    _set_cardinal(HEATMAP_ATOM, HEATMAPS.get(mode, 0), env_file, run)

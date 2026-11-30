@@ -300,7 +300,43 @@ export function Field({ label, description, children, bottomSeparator = "standar
             <div className="mk-label">{label}</div>
           </div>
         )}
-        {children}
+        {description && <div className="mk-desc">{description}</div>}
+      </div>
+      {children && <div className="mk-right mk-field-value">{children}</div>}
+    </div>
+  );
+}
+
+// A row with a drop-down list; the preview uses the browser's own list.
+export function DropdownItem({ label, description, rgOptions, selectedOption, onChange }: {
+  label?: ReactNode;
+  description?: ReactNode;
+  rgOptions: { data: string; label: string }[];
+  selectedOption: string;
+  onChange?(option: { data: any; label: string }): void;
+}) {
+  const { focused, bind } = useFocus();
+  return (
+    <div className={cx("mk-field", "mk-highlight", focused && "mk-focused")}>
+      <div className="mk-left">
+        <div className="mk-label-row">
+          <div className="mk-label">{label}</div>
+        </div>
+        <select
+          className="mk-dropdown"
+          value={selectedOption}
+          onChange={(event) => {
+            const chosen = rgOptions.find((option) => option.data === event.target.value);
+            if (chosen) onChange?.(chosen);
+          }}
+          {...bind}
+        >
+          {rgOptions.map((option) => (
+            <option key={option.data} value={option.data}>
+              {option.label}
+            </option>
+          ))}
+        </select>
         {description && <div className="mk-desc">{description}</div>}
       </div>
     </div>
@@ -401,3 +437,6 @@ export const showModal = (modal: ReactElement) => {
   root.render(cloneElement(modal as ReactElement<{ closeModal?: () => void }>, { closeModal: close }));
   return { Close: close };
 };
+
+// The preview's panel is always on screen.
+export const useQuickAccessVisible = () => true;

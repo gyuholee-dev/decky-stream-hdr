@@ -76,5 +76,11 @@ class Plugin:
     async def set_option(self, name: str, value):
         return await asyncio.get_running_loop().run_in_executor(None, self.controller.set_option, name, value)
 
+    async def get_stream_info(self):
+        return await asyncio.get_running_loop().run_in_executor(None, self.controller.stream_info)
+
+    async def set_visualization(self, mode: str):
+        return await asyncio.get_running_loop().run_in_executor(None, self.controller.set_visualization, mode)
+
     async def reset_settings(self):
         return await asyncio.get_running_loop().run_in_executor(None, self.controller.reset_settings)

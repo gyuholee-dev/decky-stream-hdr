@@ -1,4 +1,6 @@
 // Icons are Material Icons (Apache-2.0), imported as raw SVG text.
+import arrowDownSvg from "@material-design-icons/svg/filled/arrow_drop_down.svg";
+import arrowUpSvg from "@material-design-icons/svg/filled/arrow_drop_up.svg";
 import brightnessHighSvg from "@material-design-icons/svg/filled/brightness_high.svg";
 import infoSvg from "@material-design-icons/svg/filled/info.svg";
 
@@ -14,6 +16,9 @@ function MaterialIcon({ svg, color }: { svg: string; color?: string }) {
 // Plugin list icon, in the same blue as the HDR badge in the panel header.
 export const StreamIcon = () => <MaterialIcon svg={brightnessHighSvg} color="#1a9fff" />;
 export const InfoIcon = () => <MaterialIcon svg={infoSvg} />;
+// Arrows of the button that opens and closes a hidden section.
+export const ExpandIcon = () => <MaterialIcon svg={arrowDownSvg} />;
+export const CollapseIcon = () => <MaterialIcon svg={arrowUpSvg} />;
 // Material Icons has no brand logos, so the GitHub mark is the one icon that is not a Material icon.
 // It is the Octicons "mark-github" shape (MIT), sized like the text around it.
 export const RepositoryIcon = () => (

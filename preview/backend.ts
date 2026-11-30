@@ -86,7 +86,11 @@ const followToggle = () => {
 const frozen = (name: OptionName) => state.streaming && Boolean((options[name] as { frozenWhileStreaming?: boolean }).frozenWhileStreaming);
 
 const handlers: Record<string, (...args: any[]) => PreviewStatus> = {
-  get_status: () => ({ ...state, hdr_active: state.streaming && state.hdr_enabled, wrapper: { ...state.wrapper } }),
+  get_status: () => ({
+    ...state,
+    hdr_active: state.streaming && state.hdr_enabled,
+    wrapper: { ...state.wrapper },
+  }),
   set_option: (name: OptionName, value: number | boolean) => {
     if (optionNames.includes(name) && !frozen(name)) {
       Object.assign(state, { [name]: snap(name, value) });
@@ -102,9 +106,26 @@ const handlers: Record<string, (...args: any[]) => PreviewStatus> = {
   },
 };
 
-export async function call(name: string, args: any[]): Promise<PreviewStatus> {
+// The stream values are made up while a stream runs, so the rows can be styled.
+let visualization = "off";
+const streamInfo = () => ({
+  visualization,
+  colorspace: state.streaming ? (state.hdr_enabled ? "HDR10" : "sRGB") : null,
+  codec: state.streaming ? "PyroWave" : null,
+  size: state.streaming ? "1920x1200" : null,
+  peak: state.streaming && state.hdr_enabled ? 735 : null,
+  display_hdr: true,
+  input_gain: 3,
+});
+
+export async function call(name: string, args: any[]): Promise<unknown> {
   await new Promise((resolve) => setTimeout(resolve, knobs.latencyMs));
   if (knobs.unreachable) throw new Error("backend unreachable (preview knob)");
+  if (name === "get_stream_info") return streamInfo();
+  if (name === "set_visualization") {
+    visualization = args[0];
+    return streamInfo();
+  }
   const handler = handlers[name];
   if (!handler) throw new Error("unknown backend method: " + name);
   return handler(...args);

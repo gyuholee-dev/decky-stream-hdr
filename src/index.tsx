@@ -2,6 +2,7 @@ import { ButtonItem, ConfirmModal, Field, Navigation, PanelSection, PanelSection
 import { definePlugin, routerHook } from "@decky/api";
 import { useEffect, useRef } from "react";
 
+import { AnalysisTools } from "./analysis-tools";
 import { resetSettings, Status } from "./api";
 import { TitleView } from "./header";
 import { InfoIcon, StreamIcon } from "./icon";
@@ -97,6 +98,7 @@ function Panel() {
         <OptionSlider {...field} name="contrast" suffix="%" label={strings.contrastLabel} description={strings.contrastDescription} />
         <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />
         <OptionSlider {...field} name="saturation" suffix="%" label={strings.saturationLabel} description={strings.saturationDescription} />
+        <AnalysisTools status={status} />
         <Footer onRequest={send} />
       </PanelSection>
     </>

@@ -1,7 +1,8 @@
 """Paper white of the HDR stream, in nits.
 
-The injected library reads the value from a small file when Steam's streaming client creates its
-renderer, so a new value applies from the next connection. The range and default are in options.json.
+The injected library reads the value from a small file: when Steam's streaming client creates its
+renderer, and again while the stream runs, so a new value applies at once. The range and default are
+in options.json.
 """
 from __future__ import annotations
 

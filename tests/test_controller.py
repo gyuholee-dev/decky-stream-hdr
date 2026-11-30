@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import os
 import unittest
@@ -61,6 +62,67 @@ class FakeGamescope:
         if self.fail:
             raise gamescope.GamescopeError("env_missing", "no gamescope")
         return self.look
+
+    def get_hdr_output(self, env_file):
+        if self.fail:
+            raise gamescope.GamescopeError("env_missing", "no gamescope")
+        return True
+
+    def get_hdr_input_gain(self, env_file):
+        return 3.0
+
+    def get_visualization(self, env_file):
+        return getattr(self, "visualization", "off")
+
+    def set_visualization(self, mode, env_file):
+        if self.fail:
+            raise gamescope.GamescopeError("env_missing", "no gamescope")
+        self.calls.append(("visualization", mode))
+        self.visualization = mode
+
+
+class StreamInfoTests(WrapperTestCase):
+    def make(self):
+        client_log = os.path.join(self.tmp, "client.log")
+        console_log = os.path.join(self.tmp, "console.log")
+        with open(client_log, "w") as handle:
+            handle.write("x - Created vulkan renderer on x11 using the HDR10 colorspace\n")
+        with open(console_log, "w") as handle:
+            handle.write("appid(streaming_client.real)\n mastering luminance: min 0 nits, max 735 nits\n")
+        paths = dataclasses.replace(self.paths, client_log=client_log, console_log=console_log)
+        self.gs = FakeGamescope()
+        return Controller(paths, Settings(os.path.join(self.tmp, "settings.json")), gamescope_api=self.gs)
+
+    def test_stream_values_only_while_streaming(self):
+        controller = self.make()
+        idle = controller.stream_info()
+        self.assertEqual((idle["colorspace"], idle["peak"], idle["display_hdr"], idle["input_gain"]), (None, None, True, 3.0))
+        controller.streaming = True
+        info = controller.stream_info()
+        self.assertEqual((info["colorspace"], info["peak"]), ("HDR10", 735.0))
+
+    def test_peak_follows_a_paper_white_changed_during_the_stream(self):
+        controller = self.make()
+        controller.on_streaming_changed(True)  # started with 200
+        controller.set_option("paper_white", 300)
+        self.assertEqual(controller.stream_info()["peak"], 735.0 * 300 / 200)
+
+    def test_visualization_is_turned_off_when_the_plugin_unloads(self):
+        controller = self.make()
+        self.assertEqual(controller.set_visualization("heatmap")["visualization"], "heatmap")
+        controller.stop()
+        self.assertEqual(self.gs.visualization, "off")
+
+    def test_visualization_not_turned_on_here_is_left_alone(self):
+        controller = self.make()
+        controller.set_visualization("nonsense")
+        controller.stop()
+        self.assertNotIn("visualization", [call[0] for call in self.gs.calls])
+
+    def test_unreachable_gamescope_gives_no_display_value(self):
+        controller = self.make()
+        self.gs.fail = True
+        self.assertIsNone(controller.stream_info()["display_hdr"])
 
 
 class ControllerTests(WrapperTestCase):

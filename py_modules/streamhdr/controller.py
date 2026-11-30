@@ -8,7 +8,7 @@ import time
 from collections import deque
 from typing import Any, Callable, Deque, Dict, List, Optional
 
-from . import gamescope, look, options, paperwhite, wrapper
+from . import gamescope, look, options, paperwhite, streaminfo, wrapper
 from .errors import info_for
 from .paths import Paths
 from .settings import Settings
@@ -45,6 +45,8 @@ class Controller:
         self.look_error: Optional[Dict[str, Any]] = None
         self.paper_white_error: Optional[Dict[str, Any]] = None
         self.streaming = False
+        self._stream_paper_white = 0  # the paper white the running stream started with
+        self._visualization_set = False  # True while a visualization turned on here may be showing
         self._listeners: List[Callable[[Dict[str, Any]], None]] = []
         self._look_applied = False  # True while the color LUT atom is set by us
         self._clock = clock
@@ -69,6 +71,7 @@ class Controller:
 
     def stop(self) -> None:
         """Called when the plugin unloads: put Steam's original client and the display back."""
+        self._remove_visualization()
         self._remove_look()
         try:
             if wrapper.restore(self.paths):
@@ -77,6 +80,7 @@ class Controller:
             self.log.error("Could not restore the streaming client: %s", exc)
 
     def uninstall(self) -> None:
+        self._remove_visualization()
         self._remove_look()
         try:
             wrapper.uninstall(self.paths)
@@ -256,6 +260,7 @@ class Controller:
         self.streaming = streaming
         self.log.info("Streaming %s", "started" if streaming else "ended")
         if streaming:
+            self._stream_paper_white = self.settings.get("paper_white")
             self.apply_look()
         else:
             self._remove_look()
@@ -300,6 +305,54 @@ class Controller:
                 self.log.info("Cleared a color table left by a previous run")
             except gamescope.GamescopeError as exc:
                 self.log.error("Could not clear the old color table: %s", exc)
+
+    # -- stream information ------------------------------------------------
+
+    def stream_info(self) -> Dict[str, Any]:
+        """The values of the Analysis Tools rows. The stream's own values are only given while one runs,
+        as the logs they come from still hold the previous stream afterwards."""
+        info: Dict[str, Any] = {"colorspace": None, "codec": None, "size": None, "peak": None}
+        if self.streaming:
+            info.update(streaminfo.parse_client_log(streaminfo.read_tail(self.paths.client_log)))
+            if info["colorspace"] == "HDR10":
+                info["peak"] = self._stream_peak()
+        info["visualization"] = self._read_display(self.gs.get_visualization)
+        info["display_hdr"] = self._read_display(self.gs.get_hdr_output)
+        info["input_gain"] = self._read_display(self.gs.get_hdr_input_gain)
+        return info
+
+    def set_visualization(self, mode: str) -> Dict[str, Any]:
+        """Turns HDR visualization over the screen on or off. It is not saved: it ends with the plugin."""
+        if mode in gamescope.VISUALIZATIONS:
+            try:
+                self._visualization_set = mode != "off" or self._visualization_set
+                self.gs.set_visualization(mode, self.paths.gamescope_env)
+                self._visualization_set = mode != "off"
+            except gamescope.GamescopeError as exc:
+                self.log.error("Could not change the HDR visualization: %s", exc)
+        return self.stream_info()
+
+    def _remove_visualization(self) -> None:
+        if not self._visualization_set:
+            return
+        try:
+            self.gs.set_visualization("off", self.paths.gamescope_env)
+        except gamescope.GamescopeError as exc:
+            self.log.error("Could not turn the HDR visualization off: %s", exc)
+        self._visualization_set = False
+
+    def _stream_peak(self) -> Optional[float]:
+        """The logged peak is that of the paper white the stream started with; a change made since then is
+        applied on the client, so the peak moves with it."""
+        start = self._stream_paper_white or self.settings.get("paper_white")
+        peak = streaminfo.parse_peak(streaminfo.read_tail(self.paths.console_log), start)
+        return None if peak is None else peak * self.settings.get("paper_white") / start
+
+    def _read_display(self, read: Callable[[str], Any]) -> Any:
+        try:
+            return read(self.paths.gamescope_env)
+        except gamescope.GamescopeError:
+            return None
 
     # -- status ----------------------------------------------------------
 

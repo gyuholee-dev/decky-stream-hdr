@@ -25,7 +25,7 @@ class SpecTests(unittest.TestCase):
             self.assertEqual(options.SPEC[name]["default"], options.SPEC[name]["neutral"], name)
 
     def test_which_options_are_frozen_during_a_stream(self):
-        self.assertEqual(set(options.FROZEN_WHILE_STREAMING), {"hdr_enabled", "paper_white"})
+        self.assertEqual(set(options.FROZEN_WHILE_STREAMING), {"hdr_enabled"})
         self.assertEqual(set(options.LOOK_OPTIONS), {"contrast", "gamma", "saturation"})
 
     def test_snap_puts_values_on_the_grid_and_inside_the_range(self):
@@ -113,14 +113,17 @@ class OptionTests(WrapperTestCase):
     def test_options_that_apply_at_connect_are_ignored_during_a_stream(self):
         controller = self.make()
         controller.start()
-        controller.set_option("paper_white", 250)
         controller.on_streaming_changed(True)
-        status = controller.set_option("paper_white", 300)
-        self.assertEqual(status["paper_white"], 250)
-        self.assertEqual(self.read_file(), "250")
         status = controller.set_option("hdr_enabled", False)
         self.assertTrue(status["hdr_enabled"])
         self.assertTrue(status["wrapper"]["enabled"])
+
+    def test_paper_white_changes_during_a_stream(self):
+        controller = self.make()
+        controller.start()
+        controller.on_streaming_changed(True)
+        self.assertEqual(controller.set_option("paper_white", 300)["paper_white"], 300)
+        self.assertEqual(self.read_file(), "300")  # the injected library reads it while the stream runs
 
     def test_color_options_still_change_during_a_stream(self):
         controller = self.make()
@@ -181,9 +184,9 @@ class OptionTests(WrapperTestCase):
         controller.set_option("saturation", 150)
         status = controller.reset_settings()
         self.assertTrue(status["hdr_enabled"])
-        self.assertEqual(status["paper_white"], 250)
+        self.assertEqual(status["paper_white"], 200)  # it applies during a stream, so it is reset too
         self.assertEqual((status["contrast"], status["gamma"], status["saturation"]), (100, 100, 100))
-        self.assertEqual(self.read_file(), "250")
+        self.assertEqual(self.read_file(), "200")
         self.assertTrue(status["wrapper"]["enabled"])
 
     def test_uninstall_removes_the_file(self):
