@@ -72,12 +72,14 @@ interface Props {
   view: View;
 }
 
-// The hidden section under the sliders: HDR visualization over the screen, and the stream's properties.
+// The hidden section under the sliders: HDR visualization over the screen, and, while a stream is running,
+// the stream's properties.
 export function AnalysisTools({ status, view }: Props) {
   const [wanted, toggle] = usePersistentOpen();
   const open = wanted && !view.lockAll; // shown closed while the panel is locked
-  const { info, changeVisualization } = useOutsideValues(open, status.stream === "applied");
-  // A value that is not known (no stream, or nothing to read it from) is shown as a dash.
+  const streaming = status.stream === "applied";
+  const { info, changeVisualization } = useOutsideValues(open, streaming);
+  // A value that is not known (nothing to read it from yet) is shown as a dash.
   const known = <T,>(value: T | null | undefined, text: (value: T) => string) => (value == null ? "—" : text(value));
   const options: { data: Visualization; label: string }[] = [
     { data: "off", label: strings.visualizationOff },
@@ -117,11 +119,16 @@ export function AnalysisTools({ status, view }: Props) {
               onChange={(option) => changeVisualization(option.data)}
             />
           </PanelSectionRow>
-          <StateRow label={strings.statePeakLabel} value={known(info.peak, (peak) => `${Math.round(peak)} nits`)} />
-          <StateRow label={strings.stateHostGamutLabel} value={known(info.host_gamut, String)} />
-          <StateRow label={strings.stateClientGamutLabel} value={known(info.colorspace, (space) => (space === "HDR10" ? "BT.2020 HDR" : "BT.709 SDR"))} />
-          <StateRow label={strings.stateSizeLabel} value={known(info.size, (size) => size.replace("x", " × "))} />
-          <StateRow label={strings.stateCodecLabel} value={known(info.codec, String)} />
+          {/* Without a stream there is nothing to report, so the lines are left out. */}
+          {streaming && (
+            <>
+              <StateRow label={strings.statePeakLabel} value={known(info.peak, (peak) => `${Math.round(peak)} nits`)} />
+              <StateRow label={strings.stateHostGamutLabel} value={known(info.host_gamut, String)} />
+              <StateRow label={strings.stateClientGamutLabel} value={known(info.colorspace, (space) => (space === "HDR10" ? "BT.2020 HDR" : "BT.709 SDR"))} />
+              <StateRow label={strings.stateSizeLabel} value={known(info.size, (size) => size.replace("x", " × "))} />
+              <StateRow label={strings.stateCodecLabel} value={known(info.codec, String)} />
+            </>
+          )}
         </>
       )}
     </>
