@@ -8,14 +8,18 @@ export interface View {
   notice: NoticeKind | null; // the blue box under the header (errors have their own red boxes)
   lockAll: boolean; // everything is locked, HDR is shown off and the analysis tools are shut
   lockStreamFrozen: boolean; // only the options that cannot change during a stream are locked
+  // For screenshots: drawn as an HDR stream with nothing locked and no boxes, whatever is really going on.
+  // HDR is shown on, there is no frame generation row, and the badge and the stream's rows are shown.
+  demo: boolean;
 }
 
-const OPEN: View = { notice: null, lockAll: false, lockStreamFrozen: false };
-const locked = (notice: NoticeKind): View => ({ notice, lockAll: true, lockStreamFrozen: false });
+const OPEN: View = { notice: null, lockAll: false, lockStreamFrozen: false, demo: false };
+const locked = (notice: NoticeKind): View => ({ ...OPEN, notice, lockAll: true });
 
-export function panelView(plugin: PluginState, stream: StreamState): View {
+export function panelView(plugin: PluginState, stream: StreamState, demo = false): View {
+  if (demo) return { ...OPEN, demo: true };
   // A stream that has the plugin is just a stream, whatever has happened to the plugin's files since.
-  if (stream === "applied") return { notice: "streaming", lockAll: false, lockStreamFrozen: true };
+  if (stream === "applied") return { ...OPEN, notice: "streaming", lockStreamFrozen: true };
   // With an error the controls stay usable: changing one is how the user tries again.
   if (plugin === "error") return OPEN;
   if (plugin === "starting") return locked(stream === "missed" ? "missedStarting" : "starting");

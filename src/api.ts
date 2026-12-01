@@ -25,6 +25,7 @@ export type StreamState = "none" | "applied" | "missed";
 export interface Status {
   plugin: PluginState;
   stream: StreamState;
+  demo: boolean; // draw the panel in its demo state, for screenshots
   hdr_enabled: boolean;
   hdr_active: boolean;
   lsfg_enabled: boolean;

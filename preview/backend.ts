@@ -8,6 +8,7 @@ export interface PreviewStatus {
   hdr_active: boolean;
   plugin: "starting" | "ready" | "error";
   stream: "none" | "applied" | "missed";
+  demo: boolean;
   pending: boolean;
   missed_stream: boolean;
   lsfg_enabled: boolean;
@@ -43,6 +44,7 @@ const state: PreviewStatus = {
   hdr_active: false,
   plugin: "ready",
   stream: "none",
+  demo: false,
   pending: false,
   missed_stream: false,
   lsfg_available: true,

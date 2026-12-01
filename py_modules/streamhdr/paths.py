@@ -15,6 +15,8 @@ TEMPLATE_NAME = "streaming_client.sh.tmpl"
 # Where the streaming client writes its own log.
 CLIENT_LOG = "/tmp/streaming_client.log"
 LSFG_FLAG_NAME = "lsfg"
+# For screenshots: while this file exists the panel is drawn in a demo state. Nothing else changes.
+DEMO_NAME = "demo"
 # LSFG-VK, a frame generation Vulkan layer: where its manifest and configuration are looked for.
 LSFG_MANIFEST_NAME = "VkLayer_LS_frame_generation.json"
 LSFG_USER_MANIFEST_DIR = os.path.join(".local", "share", "vulkan", "implicit_layer.d")
@@ -61,6 +63,7 @@ class Paths:
     lsfg_flag: str
     lsfg_manifests: Tuple[str, ...]
     lsfg_config: str
+    demo: str
 
     @staticmethod
     def for_user(home: str, plugin_dir: str, uid: Optional[int] = None) -> "Paths":
@@ -89,4 +92,5 @@ class Paths:
                 for folder in (os.path.join(home, LSFG_USER_MANIFEST_DIR),) + LSFG_SYSTEM_MANIFEST_DIRS
             ),
             lsfg_config=os.path.join(home, ".config", "lsfg-vk", "conf.toml"),
+            demo=os.path.join(data_dir, DEMO_NAME),
         )

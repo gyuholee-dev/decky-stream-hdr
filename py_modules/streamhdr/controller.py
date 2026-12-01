@@ -421,6 +421,7 @@ class Controller:
             "plugin": "error" if self.error else "ready" if wrapper_state["wrapped"] else "starting",
             # ...and whether a stream runs, with the plugin ("applied") or without it ("missed").
             "stream": "applied" if self.streaming else "missed" if self.missed_stream else "none",
+            "demo": os.path.isfile(self.paths.demo),
             "error": self.error,
             "look_error": self.look_error,
             "paper_white_error": self.paper_white_error,

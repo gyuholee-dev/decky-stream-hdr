@@ -120,7 +120,7 @@ export function AnalysisTools({ status, view }: Props) {
             />
           </PanelSectionRow>
           {/* Without a stream there is nothing to report, so the lines are left out. */}
-          {streaming && (
+          {(streaming || view.demo) && (
             <>
               <StateRow label={strings.statePeakLabel} value={known(info.peak, (peak) => `${Math.round(peak)} nits`)} />
               <StateRow label={strings.stateHostGamutLabel} value={known(info.host_gamut, String)} />

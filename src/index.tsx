@@ -84,7 +84,7 @@ function Panel() {
   if (failed) return <Message tone="error" text={strings.statusUnavailable} />;
   if (!status) return <Message tone="info" text={strings.statusLoading} />;
 
-  const view = panelView(status.plugin, status.stream);
+  const view = panelView(status.plugin, status.stream, status.demo);
   const field = { status, view, change };
   const notices: Record<NoticeKind, string> = {
     starting: strings.pendingNotice,
@@ -94,7 +94,7 @@ function Panel() {
   };
   // Problems come first, right under the header, each in its own red box; below them a blue box says why
   // something is locked.
-  const problems = [status.error, status.paper_white_error, status.look_error].filter((error): error is ErrorInfo => error !== null);
+  const problems = view.demo ? [] : [status.error, status.paper_white_error, status.look_error].filter((error): error is ErrorInfo => error !== null);
 
   return (
     <>
@@ -110,13 +110,15 @@ function Panel() {
           </PanelSectionRow>
         )}
         <OptionToggle {...field} name="hdr_enabled" label={strings.hdrToggleLabel} description={strings.hdrToggleDescription} />
-        <OptionToggle
-          {...field}
-          name="lsfg_enabled"
-          label={strings.lsfgToggleLabel}
-          description={status.lsfg_available ? strings.lsfgToggleDescription : strings.lsfgUnavailableDescription}
-          unavailable={!status.lsfg_available}
-        />
+        {!view.demo && (
+          <OptionToggle
+            {...field}
+            name="lsfg_enabled"
+            label={strings.lsfgToggleLabel}
+            description={status.lsfg_available ? strings.lsfgToggleDescription : strings.lsfgUnavailableDescription}
+            unavailable={!status.lsfg_available}
+          />
+        )}
         <OptionSlider {...field} name="paper_white" suffix=" nits" label={strings.paperWhiteLabel} description={strings.paperWhiteDescription} />
         <OptionSlider {...field} name="contrast" suffix="%" label={strings.contrastLabel} description={strings.contrastDescription} />
         <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />

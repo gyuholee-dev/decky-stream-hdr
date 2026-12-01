@@ -32,9 +32,12 @@ export function OptionToggle({ name, status, view, change, label, description, u
         label={label}
         description={<KeepAll>{description}</KeepAll>}
         // While locked, HDR is shown off: the stream does not get it.
-        checked={!unavailable && !(view.lockAll && name === "hdr_enabled") && status[name]}
+        checked={(view.demo && name === "hdr_enabled") || (!unavailable && !(view.lockAll && name === "hdr_enabled") && status[name])}
         disabled={view.lockAll || unavailable || (view.lockStreamFrozen && options[name].frozenWhileStreaming)}
-        onChange={(enabled: boolean) => change({ [name]: enabled }, setOption(name, enabled))}
+        // In the demo state HDR is only drawn as on, so pressing it must not change the real setting.
+        onChange={(enabled: boolean) => {
+          if (!(view.demo && name === "hdr_enabled")) change({ [name]: enabled }, setOption(name, enabled));
+        }}
       />
     </PanelSectionRow>
   );

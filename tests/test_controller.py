@@ -52,6 +52,16 @@ class YoungSteamTests(WrapperTestCase):
         self.assertEqual(controller.status()["plugin"], "ready")
 
 
+class DemoTests(WrapperTestCase):
+    def test_the_demo_file_only_changes_what_is_reported(self):
+        controller = Controller(self.paths, Settings(os.path.join(self.tmp, "settings.json")), gamescope_api=FakeGamescope())
+        before = controller.status()
+        self.assertFalse(before["demo"])
+        os.makedirs(self.paths.data_dir, exist_ok=True)
+        open(self.paths.demo, "w").close()
+        self.assertEqual(controller.status(), dict(before, demo=True))
+
+
 class MissedStreamTests(WrapperTestCase):
     """A stream that started before the wrapper was in place."""
 
