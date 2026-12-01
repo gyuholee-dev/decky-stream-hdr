@@ -1,4 +1,4 @@
-import { ButtonItem, ConfirmModal, Field, Navigation, PanelSection, PanelSectionRow, showModal, useQuickAccessVisible } from "@decky/ui";
+import { ButtonItem, ConfirmModal, Field, gamepadSliderClasses, Navigation, PanelSection, PanelSectionRow, showModal, useQuickAccessVisible } from "@decky/ui";
 import { definePlugin, routerHook } from "@decky/api";
 import { useEffect, useRef } from "react";
 
@@ -171,6 +171,15 @@ function Panel() {
   );
 }
 
+// A slider's value ("280 nits") is never cut short with "...": its column keeps the width of its text, and the
+// label beside it gives way instead. Steam's class names are looked up by their names, as the hashes change.
+// (DescriptionValueText, the element that carries the "...", is missing from the library's type.)
+const sliderClasses = gamepadSliderClasses as Record<string, string> | undefined;
+const KEEP_SLIDER_VALUE = [sliderClasses?.DescriptionValue, sliderClasses?.DescriptionValueText]
+  .filter(Boolean)
+  .map((name) => `.streamhdr-marker + * .${name} { min-width: max-content !important; flex-shrink: 0 !important; }`)
+  .join(" ");
+
 // Sets the scroll padding on the panel's scrolling container while the panel is shown.
 function ScrollPadding() {
   const marker = useRef<HTMLSpanElement>(null);
@@ -193,6 +202,7 @@ function ScrollPadding() {
         {/* The section's own bottom margin, and the line Steam draws under its last row. */
         ".streamhdr-marker + * { margin-bottom: 0 !important; padding-bottom: 6px !important; } .streamhdr-marker + * > :last-child > :last-child::after { display: none !important; }"}
       </style>
+      <style>{KEEP_SLIDER_VALUE}</style>
       <span ref={marker} className="streamhdr-marker" style={{ display: "none" }} />
     </>
   );

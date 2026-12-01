@@ -373,6 +373,7 @@ export const DialogBodyText = ({ children }: { children?: ReactNode }) => <div c
 
 // Class names the panel's own CSS refers to (Steam's scroll panel and dialog positioning).
 export const scrollPanelClasses = { ScrollPanel: "mk-scroll-panel" };
+export const gamepadSliderClasses = { DescriptionValue: "mk-value", DescriptionValueText: "mk-value-text" };
 export const gamepadDialogClasses = { ModalPosition: "mk-modal-position", WithStandardPadding: "mk-standard-padding" };
 
 // Steam's ModalPosition fills the space it is given, which is what makes its scroll panel scroll.
