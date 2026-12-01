@@ -2,7 +2,7 @@
 // place that decides it; the components only follow the result. (tests/test_view.py checks every combination.)
 import type { PluginState, StreamState } from "./api";
 
-export type NoticeKind = "starting" | "missedStarting" | "missedReady" | "streaming";
+export type NoticeKind = "starting" | "missedStarting" | "missedReady" | "streaming" | "safe";
 
 export interface View {
   notice: NoticeKind | null; // the blue box under the header (errors have their own red boxes)
@@ -11,13 +11,16 @@ export interface View {
   // For screenshots: drawn as an HDR stream with nothing locked and no boxes, whatever is really going on.
   // HDR is shown on, there is no frame generation row, and the badge and the stream's rows are shown.
   demo: boolean;
+  // Safe mode: only its notice, the button that ends it and the info page; the options are not shown at all.
+  safe: boolean;
 }
 
-const OPEN: View = { notice: null, lockAll: false, lockStreamFrozen: false, demo: false };
+const OPEN: View = { notice: null, lockAll: false, lockStreamFrozen: false, demo: false, safe: false };
 const locked = (notice: NoticeKind): View => ({ ...OPEN, notice, lockAll: true });
 
 export function panelView(plugin: PluginState, stream: StreamState, demo = false): View {
   if (demo) return { ...OPEN, demo: true };
+  if (plugin === "safe") return { ...OPEN, notice: "safe", safe: true };
   // A stream that has the plugin is just a stream, whatever has happened to the plugin's files since.
   if (stream === "applied") return { ...OPEN, notice: "streaming", lockStreamFrozen: true };
   // With an error the controls stay usable: changing one is how the user tries again.

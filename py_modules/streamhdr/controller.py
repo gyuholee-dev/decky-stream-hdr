@@ -20,11 +20,10 @@ MAX_RESTORES = 3
 RESTORE_WINDOW_SECONDS = 600.0
 
 # How long the wrapper's files must stay quiet, and how old Steam must be, before the wrapper goes in.
-# Steam checks the streaming client as it starts, which can take a while on slow storage, so there is
-# generous room even when we know the original client was in place. When the wrapper may have been there at
-# Steam's start (it was left behind by a power cut, say), Steam repairs the client and restarts itself about
-# 25 seconds later.
-SETTLE_CLEAN_SECONDS = 30.0
+# Steam checks the streaming client as it starts, so even when we know the original client was in place it
+# is given this long. When the wrapper may have been there at Steam's start (it was left behind by a power
+# cut, say), Steam repairs the client and restarts itself about 25 seconds later, so we wait longer.
+SETTLE_CLEAN_SECONDS = 15.0
 SETTLE_UNSURE_SECONDS = 30.0
 
 
@@ -72,10 +71,63 @@ class Controller:
         Steam repairs a modified streaming client at startup, so the first install waits until the files have
         been quiet for a while (the caller asks for that check once its event watching is running)."""
         self._clear_stale_look()
+        if self.safe:
+            self._restore_client()
+            return
+        self._prepare()
+
+    def _prepare(self) -> None:
+        """Everything the wrapper will need once it is in."""
         self.apply_paper_white()
         wrapper.set_enabled(self.paths, bool(self.settings.get("hdr_enabled")))
         wrapper.set_lsfg(self.paths, bool(self.settings.get("lsfg_enabled")))
         self._clean = wrapper.is_elf(self.paths.client)
+
+    def _restore_client(self) -> None:
+        try:
+            if wrapper.restore(self.paths):
+                self.log.info("Restored the original streaming client")
+        except OSError as exc:
+            self.error = info_for("file_operation_failed", str(exc))
+            self.log.error("Could not restore the streaming client: %s", exc)
+
+    # -- safe mode ---------------------------------------------------------
+
+    @property
+    def safe(self) -> bool:
+        return os.path.isfile(self.paths.safe_mode)
+
+    def enter_safe_mode(self) -> None:
+        """Stop doing anything until the user ends it, also after a restart of the device."""
+        try:
+            os.makedirs(self.paths.data_dir, exist_ok=True)
+            with open(self.paths.safe_mode, "w", encoding="ascii"):
+                pass
+        except OSError as exc:
+            self.log.error("Could not remember safe mode: %s", exc)
+        self.error = self.look_error = self.paper_white_error = None
+        self.streaming = self.missed_stream = False
+        self._clear_visualization()
+        self._remove_look()
+        self._restore_client()
+        self._wrapped_before = False
+        self.log.info("Safe mode is on")
+        self._changed()
+
+    def exit_safe_mode(self) -> Dict[str, Any]:
+        """Back to normal. The wrapper goes in with the next check, as after a start."""
+        try:
+            if self.safe:
+                os.remove(self.paths.safe_mode)
+                self.log.info("Safe mode is off")
+        except OSError as exc:
+            self.error = info_for("file_operation_failed", str(exc))
+            self.log.error("Could not end safe mode: %s", exc)
+            return self.status()
+        self.error = None
+        self._retry_wrapper()
+        self._prepare()
+        return self.status()
 
     def stop(self) -> None:
         """Called when the plugin unloads: put Steam's original client and the display back."""
@@ -93,8 +145,9 @@ class Controller:
         try:
             wrapper.uninstall(self.paths)
             shutil.rmtree(self.paths.luts_dir, ignore_errors=True)
-            if os.path.exists(self.paths.paper_white):
-                os.remove(self.paths.paper_white)
+            for path in (self.paths.paper_white, self.paths.safe_mode):
+                if os.path.exists(path):
+                    os.remove(path)
             try:
                 os.rmdir(self.paths.data_dir)  # only removes the folder when nothing else is in it
             except OSError:
@@ -108,6 +161,8 @@ class Controller:
         """The Reset All Settings button: every option back to its default.
 
         While a stream is running the options that only apply at the next connection stay as they are."""
+        if self.safe:
+            return self.status()
         keep = {name: self.settings.get(name) for name in options.FROZEN_WHILE_STREAMING} if self.streaming else {}
         self.settings.reset(keep)
         self.apply_paper_white()
@@ -122,7 +177,7 @@ class Controller:
     def set_option(self, name: str, value: Any) -> Dict[str, Any]:
         """Applies one change from the panel. Unknown options and options that are frozen during a stream
         are ignored; the reply shows the state as it is, so the panel can show that nothing changed."""
-        if name not in options.SPEC or (self.streaming and name in options.FROZEN_WHILE_STREAMING):
+        if self.safe or name not in options.SPEC or (self.streaming and name in options.FROZEN_WHILE_STREAMING):
             return self.status()
         self.settings.set(name, options.snap(name, value))
         if name == "hdr_enabled":
@@ -145,6 +200,8 @@ class Controller:
 
         The wrapper is installed whether or not HDR is wanted: it tells the plugin when a stream starts, which
         the panel needs to lock the options and show the badge. Only the flag decides if it injects HDR."""
+        if self.safe:
+            return
         self.error = None
         try:
             self.apply_paper_white()  # the injected library reads it; it may have been removed
@@ -195,7 +252,7 @@ class Controller:
 
     def check_missed_stream(self) -> None:
         """A stream started before the wrapper was in place gets nothing from the plugin until it is restarted."""
-        if not self.streaming and self.find_unapplied():
+        if not self.safe and not self.streaming and self.find_unapplied():
             self.missed_stream = True
 
     def panel_status(self) -> Dict[str, Any]:
@@ -211,7 +268,7 @@ class Controller:
         """Called when the files the wrapper relies on changed and stayed quiet: Steam may have restored its
         own client. Puts the wrapper back, unless Steam keeps undoing it."""
         enabled = self.settings.get("hdr_enabled")
-        if not self._gave_up and self.steam_running() and wrapper.needs_attention(self.paths, enabled, bool(self.settings.get("lsfg_enabled"))):
+        if not self.safe and not self._gave_up and self.steam_running() and wrapper.needs_attention(self.paths, enabled, bool(self.settings.get("lsfg_enabled"))):
             if self._steam_restored_original() and self._too_many_restores():
                 self._give_up()
             else:
@@ -418,7 +475,7 @@ class Controller:
             "paper_white": self.settings.get("paper_white"),
             "wrapper": wrapper_state,
             # Two separate things, which the panel combines (see src/view.ts): whether the plugin is in place...
-            "plugin": "error" if self.error else "ready" if wrapper_state["wrapped"] else "starting",
+            "plugin": "safe" if self.safe else "error" if self.error else "ready" if wrapper_state["wrapped"] else "starting",
             # ...and whether a stream runs, with the plugin ("applied") or without it ("missed").
             "stream": "applied" if self.streaming else "missed" if self.missed_stream else "none",
             "demo": os.path.isfile(self.paths.demo),

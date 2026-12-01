@@ -17,6 +17,8 @@ CLIENT_LOG = "/tmp/streaming_client.log"
 LSFG_FLAG_NAME = "lsfg"
 # For screenshots: while this file exists the panel is drawn in a demo state. Nothing else changes.
 DEMO_NAME = "demo"
+# While this file exists the plugin is in safe mode and does nothing (see safemode.py).
+SAFE_MODE_NAME = "safe_mode"
 # LSFG-VK, a frame generation Vulkan layer: where its manifest and configuration are looked for.
 LSFG_MANIFEST_NAME = "VkLayer_LS_frame_generation.json"
 LSFG_USER_MANIFEST_DIR = os.path.join(".local", "share", "vulkan", "implicit_layer.d")
@@ -64,6 +66,7 @@ class Paths:
     lsfg_manifests: Tuple[str, ...]
     lsfg_config: str
     demo: str
+    safe_mode: str
 
     @staticmethod
     def for_user(home: str, plugin_dir: str, uid: Optional[int] = None) -> "Paths":
@@ -93,4 +96,5 @@ class Paths:
             ),
             lsfg_config=os.path.join(home, ".config", "lsfg-vk", "conf.toml"),
             demo=os.path.join(data_dir, DEMO_NAME),
+            safe_mode=os.path.join(data_dir, SAFE_MODE_NAME),
         )

@@ -3,13 +3,14 @@ import { definePlugin, routerHook } from "@decky/api";
 import { useEffect, useRef } from "react";
 
 import { AnalysisTools } from "./analysis-tools";
-import { resetSettings, Status } from "./api";
+import { exitSafeMode, resetSettings, Status } from "./api";
 import { TitleView } from "./header";
 import { InfoIcon, StreamIcon } from "./icon";
 import { infoRoute, InfoPage } from "./info-page";
 import { KeepAll } from "./keep-all";
 import { Notice, NoticeTone } from "./notice";
 import { OptionSlider, OptionToggle } from "./option-fields";
+import { watchSafeMode } from "./safe-toast";
 import { refresh, useStatus } from "./status";
 import { ErrorInfo, errorText, strings } from "./strings";
 import { NoticeKind, panelView } from "./view";
@@ -21,7 +22,7 @@ const SCROLL_PADDING = "16px";
 // The "Plugin Info" row at the bottom of the panel: a small line of text with an icon that opens the
 // info page (the repository link is on that page). It is a plain row, not a full-size button, and is
 // only highlighted when it has focus.
-function Footer({ onRequest, frozen }: { onRequest: (request: Promise<Status>) => void; frozen: boolean }) {
+function Footer({ onRequest, frozen, reset = true }: { onRequest: (request: Promise<Status>) => void; frozen: boolean; reset?: boolean }) {
   const confirmReset = () =>
     showModal(
       <ConfirmModal
@@ -54,12 +55,36 @@ function Footer({ onRequest, frozen }: { onRequest: (request: Promise<Status>) =
           />
         </div>
       </PanelSectionRow>
-      <PanelSectionRow>
-        <ButtonItem layout="below" disabled={frozen} onClick={confirmReset}>
-          {strings.resetButton}
-        </ButtonItem>
-      </PanelSectionRow>
+      {reset && (
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={frozen} onClick={confirmReset}>
+            {strings.resetButton}
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
     </>
+  );
+}
+
+// The one control of safe mode: ending it, after a confirmation.
+function SafeExit({ onRequest }: { onRequest: (request: Promise<Status>) => void }) {
+  const confirm = () =>
+    showModal(
+      <ConfirmModal
+        strTitle={strings.safeExitButton}
+        strDescription={<KeepAll>{strings.safeExitDescription}</KeepAll>}
+        strOKButtonText={strings.safeExitConfirmButton}
+        strCancelButtonText={strings.cancelButton}
+        onOK={() => onRequest(exitSafeMode())}
+      />,
+    );
+
+  return (
+    <PanelSectionRow>
+      <ButtonItem layout="below" onClick={confirm}>
+        {strings.safeExitButton}
+      </ButtonItem>
+    </PanelSectionRow>
   );
 }
 
@@ -91,24 +116,40 @@ function Panel() {
     missedStarting: strings.missedPendingNotice,
     missedReady: strings.missedReadyNotice,
     streaming: strings.streamingNotice,
+    safe: strings.safeNotice,
   };
   // Problems come first, right under the header, each in its own red box; below them a blue box says why
-  // something is locked.
+  // something is locked. The safe mode notice is red too: the plugin is not doing its work.
   const problems = view.demo ? [] : [status.error, status.paper_white_error, status.look_error].filter((error): error is ErrorInfo => error !== null);
+
+  const boxes = (
+    <>
+      {problems.map((error, index) => (
+        <PanelSectionRow key={index}>
+          <Notice tone="error">{errorText(error)}</Notice>
+        </PanelSectionRow>
+      ))}
+      {view.notice && (
+        <PanelSectionRow>
+          <Notice tone={view.safe ? "error" : "info"}>{notices[view.notice]}</Notice>
+        </PanelSectionRow>
+      )}
+    </>
+  );
+
+  if (view.safe)
+    return (
+      <PanelSection>
+        {boxes}
+        <SafeExit onRequest={send} />
+        <Footer onRequest={send} frozen={false} reset={false} />
+      </PanelSection>
+    );
 
   return (
     <>
       <PanelSection>
-        {problems.map((error, index) => (
-          <PanelSectionRow key={index}>
-            <Notice tone="error">{errorText(error)}</Notice>
-          </PanelSectionRow>
-        ))}
-        {view.notice && (
-          <PanelSectionRow>
-            <Notice tone="info">{notices[view.notice]}</Notice>
-          </PanelSectionRow>
-        )}
+        {boxes}
         <OptionToggle {...field} name="hdr_enabled" label={strings.hdrToggleLabel} description={strings.hdrToggleDescription} />
         {!view.demo && (
           <OptionToggle
@@ -168,6 +209,7 @@ function Content() {
 
 export default definePlugin(() => {
   routerHook.addRoute(infoRoute, () => <InfoPage />, { exact: true });
+  const stopWatchingSafeMode = watchSafeMode();
 
   return {
     name: strings.pluginName,
@@ -176,6 +218,7 @@ export default definePlugin(() => {
     icon: <StreamIcon />,
     onDismount() {
       routerHook.removeRoute(infoRoute);
+      stopWatchingSafeMode();
     },
   };
 });

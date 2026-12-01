@@ -17,6 +17,18 @@ export const routerHook = {
   removeRoute: router.removeRoute,
 };
 
+// Toasts are drawn as a box in the corner of the page for a while.
+export const toaster = {
+  toast({ title, body, duration = 5000 }: { title: string; body: string; duration?: number }) {
+    const box = document.createElement("div");
+    box.className = "mk-toast";
+    box.textContent = title + " — " + body;
+    box.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:99;padding:12px 16px;border-radius:4px;background:#23262e;color:#fff;font-size:14px";
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), duration);
+  },
+};
+
 // The backend's events. The preview has one: "status".
 const unsubscribe = new Map<(...args: any[]) => any, () => boolean>();
 

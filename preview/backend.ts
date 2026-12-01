@@ -9,6 +9,7 @@ export interface PreviewStatus {
   plugin: "starting" | "ready" | "error";
   stream: "none" | "applied" | "missed";
   demo: boolean;
+  safe: boolean;
   pending: boolean;
   missed_stream: boolean;
   lsfg_enabled: boolean;
@@ -45,6 +46,7 @@ const state: PreviewStatus = {
   plugin: "ready",
   stream: "none",
   demo: false,
+  safe: false,
   pending: false,
   missed_stream: false,
   lsfg_available: true,
@@ -102,7 +104,7 @@ const handlers: Record<string, (...args: any[]) => PreviewStatus> = {
   get_status: () => ({
     ...state,
     // The knobs below (streaming, pending, missed_stream, error) combine into the two states, as in the backend.
-    plugin: state.error ? "error" : state.pending ? "starting" : "ready",
+    plugin: state.safe ? "safe" : state.error ? "error" : state.pending ? "starting" : "ready",
     stream: state.streaming ? "applied" : state.missed_stream ? "missed" : "none",
     hdr_active: state.streaming && state.hdr_enabled,
     wrapper: { ...state.wrapper },
@@ -112,6 +114,13 @@ const handlers: Record<string, (...args: any[]) => PreviewStatus> = {
       Object.assign(state, { [name]: snap(name, value) });
       if (name === "hdr_enabled") followToggle();
     }
+    return handlers.get_status();
+  },
+  exit_safe_mode: () => {
+    // Like the real thing: back to the normal state, by way of "starting" (shortened here).
+    state.safe = false;
+    state.pending = true;
+    setTimeout(() => patchState({ pending: false }), 3000);
     return handlers.get_status();
   },
   reset_settings: () => {
@@ -137,6 +146,7 @@ export async function call(name: string, args: any[]): Promise<unknown> {
   await new Promise((resolve) => setTimeout(resolve, knobs.latencyMs));
   if (knobs.unreachable) throw new Error("backend unreachable (preview knob)");
   if (name === "get_stream_info") return streamInfo();
+  if (name === "report_safe_toast") return undefined;
   if (name === "set_visualization") {
     visualization = args[0];
     return streamInfo();

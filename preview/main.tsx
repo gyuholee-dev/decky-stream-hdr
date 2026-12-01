@@ -22,6 +22,7 @@ function Preview() {
   const [pending, setPending] = useState(false);
   const [missed, setMissed] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [safe, setSafe] = useState(false);
   const [error, setError] = useState("");
   const [saturationError, setSaturationError] = useState("");
   const [latency, setLatency] = useState(knobs.latencyMs);
@@ -127,6 +128,18 @@ function Preview() {
             }}
           />
           Demo mode (screenshots)
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={safe}
+            onChange={(event) => {
+              patchState({ safe: event.target.checked });
+              setSafe(event.target.checked);
+              remount();
+            }}
+          />
+          Safe mode
         </label>
         <label>
           HDR problem

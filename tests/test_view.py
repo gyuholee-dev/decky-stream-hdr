@@ -6,7 +6,7 @@ import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLUGIN = ("starting", "ready", "error")
+PLUGIN = ("starting", "ready", "error", "safe")
 STREAM = ("none", "applied", "missed")
 
 # (plugin, stream): (blue notice, everything locked, only the options frozen during a stream locked)
@@ -21,6 +21,10 @@ EXPECTED = {
     ("error", "none"): (None, False, False),
     ("error", "applied"): STREAMING,
     ("error", "missed"): (None, False, False),
+    # safe mode looks the same whatever the stream does
+    ("safe", "none"): ("safe", False, False),
+    ("safe", "applied"): ("safe", False, False),
+    ("safe", "missed"): ("safe", False, False),
 }
 
 
@@ -28,10 +32,11 @@ class ViewTest(unittest.TestCase):
     def test_every_combination(self):
         for (key, view) in self.views(False).items():
             self.assertEqual((view["notice"], view["lockAll"], view["lockStreamFrozen"], view["demo"]), EXPECTED[key] + (False,), key)
+            self.assertEqual(view["safe"], key[0] == "safe", key)
 
     def test_demo_hides_every_state(self):
         for (key, view) in self.views(True).items():
-            self.assertEqual(view, {"notice": None, "lockAll": False, "lockStreamFrozen": False, "demo": True}, key)
+            self.assertEqual(view, {"notice": None, "lockAll": False, "lockStreamFrozen": False, "demo": True, "safe": False}, key)
 
     def views(self, demo):
         node = shutil.which("node")

@@ -17,7 +17,8 @@ export interface WrapperStatus {
 }
 
 // Whether the plugin is in place: a stream that starts while it is "starting" does not get it.
-export type PluginState = "starting" | "ready" | "error";
+// "safe" is the safe mode: the plugin does nothing until the user ends it.
+export type PluginState = "starting" | "ready" | "error" | "safe";
 
 // The stream that runs now, if any: "applied" has the plugin, "missed" started without it.
 export type StreamState = "none" | "applied" | "missed";
@@ -52,6 +53,8 @@ export interface StreamInfo {
 
 // Thin wrappers around backend methods defined in main.py.
 export const getStatus = callable<[], Status>("get_status");
+export const exitSafeMode = callable<[], Status>("exit_safe_mode");
+export const reportSafeToast = callable<[how: string, seconds: number], void>("report_safe_toast");
 export const setOption = callable<[name: OptionName, value: number | boolean], Status>("set_option");
 export const resetSettings = callable<[], Status>("reset_settings");
 export const setVisualization = callable<[mode: Visualization], StreamInfo>("set_visualization");

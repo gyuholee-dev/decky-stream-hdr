@@ -9,6 +9,7 @@ import decky
 # Keep them independent of the decky module so they can be unit tested anywhere.
 sys.path.insert(0, os.path.join(decky.DECKY_PLUGIN_DIR, "py_modules"))
 
+from streamhdr import safemode  # noqa: E402
 from streamhdr.controller import Controller  # noqa: E402
 from streamhdr.events import Events  # noqa: E402
 from streamhdr.paths import Paths  # noqa: E402
@@ -18,6 +19,7 @@ from streamhdr.settings import Settings  # noqa: E402
 class Plugin:
     controller: Controller
     events: "Events | None" = None
+    watcher: "safemode.KeyWatcher | None" = None
 
     async def _main(self):
         uid = pwd.getpwnam(decky.DECKY_USER).pw_uid
@@ -26,13 +28,16 @@ class Plugin:
         self.controller = Controller(paths, settings, decky.logger)
         decky.logger.info("StreamHDR backend loaded (user=%s)", decky.DECKY_USER)
 
-        loop = asyncio.get_running_loop()
+        loop = self._loop = asyncio.get_running_loop()
 
         # The controller reports changes from worker threads; the panel hears about them as an event.
         def publish(status):
             asyncio.run_coroutine_threadsafe(decky.emit("status", status), loop)
 
         self.controller.add_listener(publish)
+        # Volume Up held while the wrapper is not in yet puts the plugin in safe mode.
+        self.watcher = safemode.KeyWatcher(loop, lambda: react(self._enter_safe_mode), decky.logger)
+        self.controller.add_listener(lambda status: loop.call_soon_threadsafe(self._follow, status["plugin"]))
         await loop.run_in_executor(None, self.controller.start)
 
         # File and process work is blocking, so every reaction runs off the event loop.
@@ -50,7 +55,7 @@ class Plugin:
             loop,
             on_streaming=lambda streaming: react(self.controller.on_streaming_changed, streaming),
             on_files_changed=lambda: react(self.controller.maintain),
-            on_steam_exit=lambda: react(self.controller.on_steam_exited),
+            on_steam_exit=lambda: (self.watcher.start(), react(self.controller.on_steam_exited)),
             delay=self.controller.settle_seconds,
             on_unapplied_end=lambda: react(self.controller.on_missed_stream_ended),
             logger=decky.logger,
@@ -58,12 +63,39 @@ class Plugin:
         self.controller.steam_running = self.events.steam_running
         self.controller.steam_wait = self.events.seconds_to_wait
         self.controller.find_unapplied = self.events.watch_unapplied_stream
+        if not self.controller.safe:  # in safe mode nothing is watched either
+            self._begin()
+            self.watcher.start()
+
+    def _begin(self):
         self.events.start()
         # The wrapper is installed by the first check, once the files have been quiet for a while.
         self.events.request_check()
 
+    def _follow(self, plugin_state):
+        if plugin_state != "starting" and self.watcher:
+            self.watcher.finish()  # the wrapper is in (or will not go in)
+
+    def _enter_safe_mode(self):
+        """Runs in a worker thread (see react)."""
+        self._loop.call_soon_threadsafe(self.events.stop)
+        self.controller.enter_safe_mode()
+
+    async def report_safe_toast(self, how: str, seconds: int):
+        decky.logger.info("Safe mode toast shown (%s, %s s after the screen code loaded)", how, seconds)
+
+    async def exit_safe_mode(self):
+        was_safe = self.controller.safe
+        status = await asyncio.get_running_loop().run_in_executor(None, self.controller.exit_safe_mode)
+        if was_safe and not self.controller.safe and self.events:
+            self._begin()
+        return status
+
     async def _unload(self):
         decky.logger.info("StreamHDR backend unloading")
+        if self.watcher:
+            self.watcher.stop()
+            self.watcher = None
         if self.events:
             self.events.stop()
             self.events = None
