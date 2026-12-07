@@ -11,6 +11,9 @@ export const en = {
   hdrToggleLabel: "HDR Streaming",
   hdrToggleDescription:
     "Turns on HDR for both encoding and rendering when streaming with Steam. For the recommended host and client settings, see Plugin Info.",
+  upscaleToggleLabel: "FSR Upscaling",
+  upscaleToggleDescription:
+    "Shows the stream at the resolution limit set in Steam's Remote Play advanced client options and scales it up with the quick menu's scaling mode and filter.",
   lsfgToggleLabel: "Frame Generation (LSFG-VK)",
   lsfgToggleDescription:
     "Smooths out your stream with LSFG-VK frame generation. For best results, turn off frame generation on the host.",
@@ -24,6 +27,7 @@ export const en = {
   saturationLabel: "Saturation",
   saturationDescription: "Adjusts the color saturation of the HDR output. For OLED displays, 125-135% is recommended.",
   infoButton: "Plugin Info",
+  remotePlayButton: "Remote Play Settings",
   githubButton: "GitHub",
   resetButton: "Reset All Settings",
   resetTitle: "Reset All Settings",
@@ -138,6 +142,7 @@ export const en = {
   },
   safeNotice: "StreamHDR started in safe mode. If serious errors keep happening, disable the plugin in Decky.",
   safeToast: "Started in safe mode.",
+  missedToast: "StreamHDR was not applied.",
   safeExitButton: "Exit Safe Mode",
   safeExitDescription: "Exit safe mode and apply StreamHDR again?",
   safeExitConfirmButton: "Exit",

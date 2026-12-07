@@ -60,6 +60,7 @@ class Plugin:
             on_steam_exit=lambda: (self.watcher.start(), react(self.controller.on_steam_exited)),
             delay=self.controller.settle_seconds,
             on_unapplied_end=lambda: react(self.controller.on_missed_stream_ended),
+            on_stream_launch=lambda: react(self.controller.on_stream_launched),
             logger=decky.logger,
         )
         self.controller.steam_running = self.events.steam_running

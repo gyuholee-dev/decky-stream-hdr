@@ -38,11 +38,16 @@ IN_MOVED_FROM = 0x40
 IN_MOVED_TO = 0x80
 IN_CREATE = 0x100
 IN_DELETE = 0x200
+IN_OPEN = 0x20  # a file was opened, which is what starting a program does first
 
 # What it takes for a file to appear, change or disappear.
 WRITTEN = IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE
 REMOVED = IN_DELETE | IN_MOVED_FROM
 ANY_CHANGE = WRITTEN | REMOVED | IN_ATTRIB
+
+# After the streaming client is launched, this long passes before we look at what is running: the process
+# has to be through its exec by then, so that its library list can be read.
+LAUNCH_SETTLE_SECONDS = 1.0
 
 _HEADER = struct.Struct("iIII")  # wd, mask, cookie, name length
 
@@ -230,6 +235,7 @@ class Events:
         age_of: Optional[Callable[[int], Optional[float]]] = None,
         delay: Optional[Callable[[], float]] = None,
         on_unapplied_end: Callable[[], None] = lambda: None,
+        on_stream_launch: Callable[[], None] = lambda: None,
     ):
         self._paths = paths
         self._loop = loop
@@ -241,6 +247,8 @@ class Events:
         self._pidfd_open = pidfd_open or getattr(os, "pidfd_open", None)
         self._proc_root = proc_root
         self._on_unapplied_end = on_unapplied_end
+        self._on_stream_launch = on_stream_launch
+        self._launch_timer: Optional[asyncio.TimerHandle] = None
         self._unapplied_fd: Optional[int] = None
         self._delay = delay or (lambda: debounce)  # how long to wait: the controller may change it
         self._absent_interval = 0.0  # how long to wait before looking again while Steam is not running
@@ -267,7 +275,7 @@ class Events:
             return
         if not self._inotify.watch(self._paths.data_dir, WRITTEN | REMOVED):
             self._log.error("Cannot watch %s", self._paths.data_dir)
-        if not self._inotify.watch(self._client_dir, ANY_CHANGE):
+        if not self._inotify.watch(self._client_dir, ANY_CHANGE | IN_OPEN):
             self._log.warning("Cannot watch %s yet; start Steam once and reload the plugin", self._client_dir)
         # A stream may already be running when the plugin starts: look once.
         # One that runs without our library is not a stream of ours (see watch_unapplied_stream).
@@ -280,6 +288,9 @@ class Events:
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None
+        if self._launch_timer is not None:
+            self._launch_timer.cancel()
+            self._launch_timer = None
         self._untrack()
         self._forget_unapplied()
         for pid in list(self._steam_fds):
@@ -291,6 +302,13 @@ class Events:
     # -- file events -----------------------------------------------------
 
     def _on_file_event(self, event: FileEvent) -> None:
+        if event.mask & IN_OPEN:
+            # The streaming client is being opened, which is what Steam does to start it (it may also look at the
+            # file otherwise). With the plugin in place it is the wrapper, without it the original: either way
+            # the controller looks once, shortly after, for a stream that has no plugin.
+            if event.directory == self._client_dir and event.name == os.path.basename(self._paths.client):
+                self._schedule_launch_check()
+            return
         if event.directory == self._paths.data_dir:
             if event.name == self._event_name and event.mask & WRITTEN:
                 self._read_stream_event()
@@ -307,6 +325,15 @@ class Events:
             return
         if pid is not None:
             self._track(pid)
+
+    def _schedule_launch_check(self) -> None:
+        if self._launch_timer is not None:
+            self._launch_timer.cancel()
+        self._launch_timer = self._loop.call_later(LAUNCH_SETTLE_SECONDS, self._fire_launch_check)
+
+    def _fire_launch_check(self) -> None:
+        self._launch_timer = None
+        self._on_stream_launch()
 
     def request_check(self) -> None:
         """Ask for a check once things have been quiet for a while (used right after the plugin starts)."""

@@ -6,7 +6,8 @@ import tempfile
 import unittest
 
 from streamhdr import events
-from streamhdr.events import ANY_CHANGE, IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, WRITTEN, Events, FileEvent
+from streamhdr import events as events_module
+from streamhdr.events import ANY_CHANGE, IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_OPEN, WRITTEN, Events, FileEvent
 from streamhdr.paths import Paths
 
 
@@ -158,6 +159,7 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
         self.files_changed = []
         self.steam_exits = []
         self.call_times = []
+        self.launches = []
         self.pipes = {}  # pid -> (read fd, write fd): the read end plays the pidfd, writing to it plays the exit
         self.addCleanup(self.close_pipes)
         self.loop = asyncio.get_running_loop()
@@ -189,6 +191,7 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
             debounce=debounce,
             age_of=age_of,
             delay=delay,
+            on_stream_launch=lambda: self.launches.append(1),
         )
         self.addCleanup(self.events.stop)
         return self.events
@@ -260,6 +263,27 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.files_changed, [])
         await self.settle()
         self.assertEqual(self.files_changed, [1])
+
+    async def test_starting_the_streaming_client_is_noticed_at_once(self):
+        events_module.LAUNCH_SETTLE_SECONDS = 0.05
+        self.addCleanup(setattr, events_module, "LAUNCH_SETTLE_SECONDS", 1.0)
+        self.make_events().start()
+        client_dir = os.path.dirname(self.paths.client)
+        self.assertTrue(FakeInotify.last.watches[client_dir] & IN_OPEN)
+        FakeInotify.last.fire(client_dir, "streaming_client", IN_OPEN)
+        FakeInotify.last.fire(client_dir, "streaming_client", IN_OPEN)  # a burst is one launch
+        self.assertEqual(self.launches, [])
+        await asyncio.sleep(0.15)
+        self.assertEqual(self.launches, [1])
+        self.assertEqual(self.files_changed, [])  # starting the client is not a change of its files
+
+    async def test_running_another_file_is_not_a_launch(self):
+        events_module.LAUNCH_SETTLE_SECONDS = 0.05
+        self.addCleanup(setattr, events_module, "LAUNCH_SETTLE_SECONDS", 1.0)
+        self.make_events().start()
+        FakeInotify.last.fire(os.path.dirname(self.paths.client), "steamwebhelper", IN_OPEN)
+        await asyncio.sleep(0.15)
+        self.assertEqual(self.launches, [])
 
     async def test_a_new_event_starts_the_quiet_period_again(self):
         make_proc(self.proc, 800, [STEAM_CLIENT])

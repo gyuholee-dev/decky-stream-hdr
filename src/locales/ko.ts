@@ -5,6 +5,8 @@ import type { LocaleStrings } from "./types";
 // 여기에 없는 문구는 영어로 표시된다.
 export const ko: LocaleStrings = {
   hdrToggleDescription: "Steam 스트리밍 시 인코딩 및 렌더링에 HDR을 적용합니다. 호스트 및 클라이언트 권장 설정은 Info를 확인하세요.",
+  upscaleToggleLabel: "FSR Upscaling",
+  upscaleToggleDescription: "Remote Play 고급 클라이언트 옵션의 해상도 제한으로 스트림을 표시하고, 퀵 메뉴의 비율 모드와 필터로 확대합니다.",
   lsfgToggleLabel: "Frame Generation (LSFG-VK)",
   lsfgToggleDescription: "LSFG-VK를 통해 스트리밍에 프레임 생성을 적용합니다. 호스트의 프레임 생성은 끄는 것을 권장합니다.",
   lsfgUnavailableDescription: "프레임 생성을 스트리밍에 적용하려면 LSFG-VK가 필요합니다",
@@ -13,6 +15,7 @@ export const ko: LocaleStrings = {
   contrastDescription: "HDR 출력의 대비를 조정합니다. OLED 디스플레이일 경우 기본값을 권장합니다.",
   gammaDescription: "HDR 출력의 감마를 조정합니다. OLED 디스플레이일 경우 0.85~1.00으로 설정하길 권장합니다.",
   saturationDescription: "HDR 출력의 채도를 조정합니다. OLED 디스플레이일 경우 125~135% 로 설정하길 권장합니다.",
+  remotePlayButton: "Remote Play 설정",
   resetTitle: "Reset All Settings",
   resetDescription: "모든 설정을 기본 설정값으로 되돌리시겠습니까?",
   resetConfirmButton: "확인",
@@ -122,6 +125,7 @@ export const ko: LocaleStrings = {
   },
   safeNotice: "StreamHDR이 안전 모드로 시작했습니다. 심각한 오류가 반복될 경우 Decky에서 플러그인을 비활성화해 주십시오.",
   safeToast: "안전 모드로 시작했습니다.",
+  missedToast: "StreamHDR이 적용되지 않았습니다.",
   safeExitButton: "안전 모드 해제",
   safeExitDescription: "안전 모드를 해제하고 StreamHDR을 다시 적용하시겠습니까?",
   safeExitConfirmButton: "해제",

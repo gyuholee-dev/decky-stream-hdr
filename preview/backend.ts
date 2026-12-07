@@ -13,6 +13,7 @@ export interface PreviewStatus {
   pending: boolean;
   missed_stream: boolean;
   lsfg_enabled: boolean;
+  upscale_enabled: boolean;
   lsfg_available: boolean;
   saturation: number;
   paper_white: number;

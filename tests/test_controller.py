@@ -82,6 +82,24 @@ class MissedStreamTests(WrapperTestCase):
         controller.on_missed_stream_ended()
         self.assertEqual(seen[-1]["stream"], "none")
 
+    def test_a_launch_without_the_plugin_is_told_to_the_panel_at_once(self):
+        controller = self.make()
+        seen = []
+        controller.add_listener(seen.append)
+        controller.find_unapplied = lambda: True
+        controller.on_stream_launched()
+        self.assertEqual(seen[-1]["stream"], "missed")
+        count = len(seen)
+        controller.on_stream_launched()  # already known: nothing new to tell
+        self.assertEqual(len(seen), count)
+
+    def test_a_launch_with_the_plugin_tells_nothing(self):
+        controller = self.make()
+        seen = []
+        controller.add_listener(seen.append)
+        controller.on_stream_launched()
+        self.assertEqual(seen, [])
+
     def test_nothing_to_notice_without_such_a_stream(self):
         controller = self.make()
         controller.maintain()
@@ -274,6 +292,35 @@ class ControllerTests(WrapperTestCase):
         self.assertFalse(os.path.exists(self.paths.shim))
         self.assertFalse(os.path.exists(self.paths.flag))
         self.assertFalse(os.path.exists(self.paths.data_dir))
+
+
+class UpscaleTests(WrapperTestCase):
+    def make(self):
+        settings = Settings(os.path.join(self.tmp, "settings", "settings.json"))
+        self.gs = FakeGamescope()
+        self.gs.screen = (3840, 2160)
+        steam_root = os.path.dirname(os.path.dirname(self.paths.client))
+        folder = os.path.join(steam_root, "userdata", "1", "config")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "localconfig.vdf"), "w") as handle:
+            handle.write('"streaming_v2"\n{\n\t"ClientConfig"\t\t"%s"\n}\n' % bytes(b"\x08\x03\x10\x80\x14\x18\xa0\x0b").hex())  # 2560x1440
+        return Controller(self.paths, settings, gamescope_api=self.gs)
+
+    def test_the_stream_is_scaled_up_by_default(self):
+        controller = self.make()
+        controller.on_streaming_changed(True)
+        self.assertIn(("resolution", (2560, 1440)), self.gs.calls)
+
+    def test_nothing_is_changed_with_upscaling_off(self):
+        controller = self.make()
+        controller.set_option("upscale_enabled", False)
+        controller.on_streaming_changed(True)
+        self.assertNotIn(("resolution", (2560, 1440)), self.gs.calls)
+
+    def test_the_switch_cannot_change_during_a_stream(self):
+        controller = self.make()
+        controller.on_streaming_changed(True)
+        self.assertTrue(controller.set_option("upscale_enabled", False)["upscale_enabled"])
 
 
 class SaturationTests(WrapperTestCase):

@@ -10,6 +10,7 @@ import { infoRoute, InfoPage } from "./info-page";
 import { KeepAll } from "./keep-all";
 import { Notice, NoticeTone } from "./notice";
 import { OptionSlider, OptionToggle } from "./option-fields";
+import { watchMissedStream } from "./missed-toast";
 import { watchSafeMode } from "./safe-toast";
 import { refresh, useStatus } from "./status";
 import { ErrorInfo, errorText, strings } from "./strings";
@@ -151,6 +152,7 @@ function Panel() {
       <PanelSection>
         {boxes}
         <OptionToggle {...field} name="hdr_enabled" label={strings.hdrToggleLabel} description={strings.hdrToggleDescription} />
+        <OptionToggle {...field} name="upscale_enabled" label={strings.upscaleToggleLabel} description={strings.upscaleToggleDescription} />
         {!view.demo && (
           <OptionToggle
             {...field}
@@ -220,6 +222,7 @@ function Content() {
 export default definePlugin(() => {
   routerHook.addRoute(infoRoute, () => <InfoPage />, { exact: true });
   const stopWatchingSafeMode = watchSafeMode();
+  const stopWatchingMissedStream = watchMissedStream();
 
   return {
     name: strings.pluginName,
@@ -229,6 +232,7 @@ export default definePlugin(() => {
     onDismount() {
       routerHook.removeRoute(infoRoute);
       stopWatchingSafeMode();
+      stopWatchingMissedStream();
     },
   };
 });

@@ -268,6 +268,15 @@ class Controller:
         if not self.safe and not self.streaming and self.find_unapplied():
             self.missed_stream = True
 
+    def on_stream_launched(self) -> None:
+        """The streaming client was just started: if it runs without the plugin, say so at once (the panel, and
+        its toast, would otherwise only learn of it when the panel is opened)."""
+        with self._lock:
+            was_missed = self.missed_stream
+            self.check_missed_stream()
+            if self.missed_stream and not was_missed:
+                self._changed()
+
     def panel_status(self) -> Dict[str, Any]:
         """The status for a panel that has just been opened."""
         self.check_missed_stream()
@@ -390,7 +399,7 @@ class Controller:
         """The client draws the stream at the display's size and scales it up itself, which leaves nothing for
         gamescope's scaler (FSR, NIS, the quick menu's scaling mode and filter). When Steam's resolution limit
         is below the display's size, the stream is shown at that size and gamescope scales it up."""
-        if not self.settings.get("hdr_enabled"):
+        if not self.settings.get("hdr_enabled") or not self.settings.get("upscale_enabled"):
             return
         try:
             limit = clientconfig.read_resolution_limit(os.path.dirname(os.path.dirname(self.paths.client)))
@@ -513,6 +522,7 @@ class Controller:
             "hdr_enabled": hdr_enabled,
             "hdr_active": hdr_active,
             "lsfg_enabled": bool(self.settings.get("lsfg_enabled")),
+            "upscale_enabled": bool(self.settings.get("upscale_enabled")),
             "lsfg_available": wrapper.lsfg_available(self.paths),
             "saturation": self.settings.get("saturation"),
             "contrast": self.settings.get("contrast"),

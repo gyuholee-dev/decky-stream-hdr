@@ -2,6 +2,7 @@
 import arrowDownSvg from "@material-design-icons/svg/filled/arrow_drop_down.svg";
 import arrowUpSvg from "@material-design-icons/svg/filled/arrow_drop_up.svg";
 import brightnessHighSvg from "@material-design-icons/svg/filled/brightness_high.svg";
+import castSvg from "@material-design-icons/svg/filled/cast_connected.svg";
 import infoSvg from "@material-design-icons/svg/filled/info.svg";
 
 // Make an icon follow the surrounding text size and color instead of the fixed 24px black default.
@@ -16,6 +17,8 @@ function MaterialIcon({ svg, color }: { svg: string; color?: string }) {
 // Plugin list icon, in the same blue as the HDR badge in the panel header.
 export const StreamIcon = () => <MaterialIcon svg={brightnessHighSvg} color="#1a9fff" />;
 export const InfoIcon = () => <MaterialIcon svg={infoSvg} />;
+// The header button that opens Steam's Remote Play settings.
+export const RemotePlayIcon = () => <MaterialIcon svg={castSvg} />;
 // Arrows of the button that opens and closes a hidden section.
 export const ExpandIcon = () => <MaterialIcon svg={arrowDownSvg} />;
 export const CollapseIcon = () => <MaterialIcon svg={arrowUpSvg} />;

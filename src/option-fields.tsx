@@ -22,7 +22,7 @@ interface Texts {
 
 // The range, step, default and "frozen during a stream" of every option come from options.json, the same
 // file the backend uses, so they cannot drift apart. Only the texts and the unit are decided here.
-type ToggleName = "hdr_enabled" | "lsfg_enabled";
+type ToggleName = "hdr_enabled" | "lsfg_enabled" | "upscale_enabled";
 
 // `unavailable` shows the switch off and greyed out, for something this device cannot do.
 export function OptionToggle({ name, status, view, change, label, description, unavailable }: FieldContext & Texts & { name: ToggleName; unavailable?: boolean }) {

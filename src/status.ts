@@ -5,7 +5,7 @@ import { getStatus, Status } from "./api";
 
 // The values a user changes in the panel. While a change of theirs is still on its way to the backend,
 // an event must not put an older value back.
-const USER_VALUES = ["hdr_enabled", "lsfg_enabled", "paper_white", "contrast", "gamma", "saturation"] as const;
+const USER_VALUES = ["hdr_enabled", "lsfg_enabled", "upscale_enabled", "paper_white", "contrast", "gamma", "saturation"] as const;
 
 // One store for every part of the panel. The backend holds the truth: it is read when a part appears or the
 // panel is opened, and afterwards the backend sends an event whenever something changes on its own.
