@@ -15,9 +15,10 @@
  * darker than the host sends it. The wanted paper white, in nits, is read from the file
  * paper_white in the plugin data folder just before the renderer is created.
  *
- * SDL reads that property only when the renderer is created. So that the value can
- * still be changed during a stream, the file is looked at again every few frames and
- * the difference is applied as a color scale: wanted nits / nits at creation.
+ * SDL reads that property only when the renderer is created. The value of the first renderer of
+ * the stream is kept for every later one, and a change during the stream is not applied here:
+ * the plugin applies it as a brightness factor of the color table (see look.py), because the
+ * renderer's color scale does not reach the screen with some displays and video paths.
  *
  * With STREAMHDR_NO_HDR set, none of the above is done.
  *
@@ -90,20 +91,19 @@ static float saved_paper_white_nits(void) {
     return nits;
 }
 
-/* The paper white the latest renderer was created with, and the color scale it has now. */
+/* The paper white every renderer of this stream is created with. */
 static float created_nits = 0.0f;
-static float applied_scale = 1.0f;
 
 static void apply_paper_white(SDL_Window *window) {
     if (!window || !hdr_wanted()) return;
     GetWindowPropertiesFunction get_window_properties = (GetWindowPropertiesFunction)dlsym(RTLD_NEXT, "SDL_GetWindowProperties");
     SetFloatPropertyFunction set_float_property = (SetFloatPropertyFunction)dlsym(RTLD_NEXT, "SDL_SetFloatProperty");
     if (!get_window_properties || !set_float_property) return;
-    float nits = saved_paper_white_nits();
-    if (nits <= 0.0f) nits = PAPER_WHITE_DEFAULT_NITS;
-    set_float_property(get_window_properties(window), "SDL.window.SDR_white_level", nits / SDL_REFERENCE_WHITE_NITS);
-    created_nits = nits;
-    applied_scale = 1.0f; /* a new renderer starts unscaled */
+    if (created_nits <= 0.0f) { /* the first renderer of this stream decides; later ones keep it */
+        created_nits = saved_paper_white_nits();
+        if (created_nits <= 0.0f) created_nits = PAPER_WHITE_DEFAULT_NITS;
+    }
+    set_float_property(get_window_properties(window), "SDL.window.SDR_white_level", created_nits / SDL_REFERENCE_WHITE_NITS);
 }
 
 SDL_Renderer *SDL_CreateRenderer(SDL_Window *window, const char *name) {
@@ -119,32 +119,10 @@ SDL_Renderer *SDL_CreateRendererWithProperties(SDL_PropertiesID props) {
     return real ? real(props) : NULL;
 }
 
-#define SDL_COLORSPACE_HDR10_VALUE 0x12002600LL
 #define FRAMES_BETWEEN_CHECKS 15 /* about a tenth of a second at 144 Hz */
 
-typedef SDL_PropertiesID (*GetRendererPropertiesFunction)(SDL_Renderer *);
 typedef long long (*GetNumberPropertyFunction)(SDL_PropertiesID, const char *, long long);
-typedef bool (*SetRenderColorScaleFunction)(SDL_Renderer *, float);
 typedef bool (*RenderPresentFunction)(SDL_Renderer *);
-
-/* Brings an HDR renderer's color scale in line with a paper white changed since it was created.
- * An SDR renderer is left alone: the paper white does not apply to it. */
-static void follow_paper_white(SDL_Renderer *renderer) {
-    static GetRendererPropertiesFunction get_renderer_properties = NULL;
-    static GetNumberPropertyFunction get_number_property = NULL;
-    static SetRenderColorScaleFunction set_color_scale = NULL;
-    if (!get_renderer_properties) get_renderer_properties = (GetRendererPropertiesFunction)dlsym(RTLD_NEXT, "SDL_GetRendererProperties");
-    if (!get_number_property) get_number_property = (GetNumberPropertyFunction)dlsym(RTLD_NEXT, "SDL_GetNumberProperty");
-    if (!set_color_scale) set_color_scale = (SetRenderColorScaleFunction)dlsym(RTLD_NEXT, "SDL_SetRenderColorScale");
-    if (!get_renderer_properties || !get_number_property || !set_color_scale || created_nits <= 0.0f) return;
-
-    float nits = saved_paper_white_nits();
-    if (nits <= 0.0f) return; /* keep what is on screen */
-    float scale = nits / created_nits;
-    if (scale == applied_scale) return;
-    if (get_number_property(get_renderer_properties(renderer), "SDL.renderer.output_colorspace", 0) != SDL_COLORSPACE_HDR10_VALUE) return;
-    if (set_color_scale(renderer, scale)) applied_scale = scale;
-}
 
 #define FRAMES_VSYNC_SWITCHED 30
 
@@ -197,7 +175,6 @@ bool SDL_RenderPresent(SDL_Renderer *renderer) {
     if (!real) real = (RenderPresentFunction)dlsym(RTLD_NEXT, "SDL_RenderPresent");
     bool presented = real ? real(renderer) : false;
     static unsigned int frames = 0;
-    if (frames % FRAMES_BETWEEN_CHECKS == 0) follow_paper_white(renderer); /* takes effect from the next frame */
     follow_lsfg_config(renderer, frames++);
     return presented;
 }

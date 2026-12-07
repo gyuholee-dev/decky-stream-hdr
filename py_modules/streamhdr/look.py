@@ -3,6 +3,7 @@
 gamescope applies GAMESCOPE_COLOR_LOOK_PQ to HDR output, with input and output both PQ encoded
 BT.2020. Each LUT cell is decoded to linear nits, adjusted and PQ encoded again:
 
+* gain (the content brightness relative to what the stream started with) scales the luminance first;
 * gamma bends the tones below the pivot (paper white) and fades out above it, so highlights stay;
 * contrast stretches the PQ signal around the pivot, so paper white itself does not move;
 * both act on luminance only (colors keep their hue), then saturation is scaled around that luminance.
@@ -35,11 +36,12 @@ class Look(NamedTuple):
     contrast: int  # percent
     gamma: int  # hundredths
     pivot: int  # nits; the paper white the stream is drawn with
+    gain: int = 100  # percent; content brightness now / content brightness the stream started with
 
     @property
     def is_neutral(self) -> bool:
         """True when nothing is changed, so no color table is needed."""
-        return all(getattr(self, name) == SPEC[name]["neutral"] for name in LOOK_OPTIONS)
+        return self.gain == 100 and all(getattr(self, name) == SPEC[name]["neutral"] for name in LOOK_OPTIONS)
 
 
 def decode_pq(encoded: float) -> float:
@@ -90,15 +92,16 @@ def lut_text(
     contrast: float = 1.0,
     gamma: float = 1.0,
     pivot: float = 200.0,
+    gain: float = 1.0,
 ) -> str:
-    title = "StreamHDR PQ BT.2020 saturation %.2f contrast %.2f gamma %.2f pivot %.0f" % (saturation, contrast, gamma, pivot)
+    title = "StreamHDR PQ BT.2020 saturation %.2f contrast %.2f gamma %.2f pivot %.0f gain %.2f" % (saturation, contrast, gamma, pivot, gain)
     lines = ['TITLE "%s"' % title, "LUT_3D_SIZE %d" % size]
     decoded = [decode_pq(index / (size - 1)) for index in range(size)]  # reused for every axis
     adjust_tone = contrast != 1.0 or gamma != 1.0
     for blue in range(size):
         for green in range(size):
             for red in range(size):  # .cube order: red changes fastest
-                rgb = [decoded[red], decoded[green], decoded[blue]]
+                rgb = [decoded[red] * gain, decoded[green] * gain, decoded[blue] * gain]
                 if adjust_tone:
                     luma = luminance(rgb)
                     if luma > 0.0:
@@ -112,11 +115,11 @@ def lut_text(
 def lut_filename(look: Look) -> str:
     # One file per setting: gamescope re-reads the LUT when the atom value changes,
     # so a new setting always points at a different path.
-    return "look_pq_s%03d_c%03d_g%03d_p%03d.cube" % look[:4]
+    return "look_pq_s%03d_c%03d_g%03d_p%03d_b%03d.cube" % look[:5]
 
 
 def lut_text_for(look: Look) -> str:
-    return lut_text(look.saturation / 100.0, contrast=look.contrast / 100.0, gamma=look.gamma / 100.0, pivot=float(look.pivot))
+    return lut_text(look.saturation / 100.0, contrast=look.contrast / 100.0, gamma=look.gamma / 100.0, pivot=float(look.pivot), gain=look.gain / 100.0)
 
 
 def ensure_lut(luts_dir: str, look: Look) -> str:

@@ -125,7 +125,7 @@ class ValueTests(unittest.TestCase):
         self.assertFalse(Look(100, 100, 90, 200).is_neutral)
 
     def test_filename_has_one_file_per_setting(self):
-        self.assertEqual(look.lut_filename(Look(150, 100, 100, 200)), "look_pq_s150_c100_g100_p200.cube")
+        self.assertEqual(look.lut_filename(Look(150, 100, 100, 200)), "look_pq_s150_c100_g100_p200_b100.cube")
         self.assertNotEqual(look.lut_filename(Look(140, 100, 100, 200)), look.lut_filename(Look(150, 100, 100, 200)))
         self.assertNotEqual(look.lut_filename(Look(100, 100, 90, 200)), look.lut_filename(NEUTRAL))
 

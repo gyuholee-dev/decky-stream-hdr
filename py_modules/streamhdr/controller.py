@@ -8,7 +8,7 @@ import time
 from collections import deque
 from typing import Any, Callable, Deque, Dict, List, Optional
 
-from . import gamescope, look, options, paperwhite, streaminfo, wrapper
+from . import clientconfig, gamescope, look, options, paperwhite, streaminfo, wrapper
 from .errors import info_for
 from .paths import Paths
 from .settings import Settings
@@ -330,7 +330,15 @@ class Controller:
             self.settings.get("contrast"),
             self.settings.get("gamma"),
             self.settings.get("paper_white"),
+            self._brightness_gain(),
         )
+
+    def _brightness_gain(self) -> int:
+        """Content brightness now relative to what the stream started with, in percent. The stream is drawn with
+        the paper white it started with; the rest of a change comes from the color table."""
+        if not self.streaming or not self._stream_paper_white:
+            return 100
+        return max(1, min(1000, round(self.settings.get("paper_white") * 100 / self._stream_paper_white)))
 
     def _apply_look_setting(self) -> None:
         """A color option (or the paper white they are centered on) changed: use it now, or get it ready."""
@@ -355,10 +363,26 @@ class Controller:
             self._stream_paper_white = self.settings.get("paper_white")
             self.apply_look()
             self._apply_visualization()
+            self._apply_render_size()
         else:
             self._remove_look()
             self._clear_visualization()
         self._changed()
+
+    def _apply_render_size(self) -> None:
+        """The client draws the stream at the display's size and scales it up itself, which leaves nothing for
+        gamescope's scaler (FSR, NIS, the quick menu's scaling mode and filter). When Steam's resolution limit
+        is below the display's size, the stream is shown at that size and gamescope scales it up."""
+        if not self.settings.get("hdr_enabled"):
+            return
+        try:
+            limit = clientconfig.read_resolution_limit(os.path.dirname(os.path.dirname(self.paths.client)))
+            screen = self.gs.screen_size(self.paths.gamescope_env)
+            if limit and screen and limit[0] < screen[0] and limit[1] < screen[1]:
+                self.gs.set_game_resolution(limit[0], limit[1], self.paths.gamescope_env)
+                self.log.info("Showing the stream at %dx%d on a %dx%d display", limit[0], limit[1], screen[0], screen[1])
+        except (gamescope.GamescopeError, OSError) as exc:
+            self.log.error("Could not set the stream's resolution: %s", exc)
 
     def apply_look(self) -> None:
         current = self._look()

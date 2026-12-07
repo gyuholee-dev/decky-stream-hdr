@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-from typing import Callable, Dict, Optional
+from typing import Callable, Dict, Optional, Tuple
 
 from .errors import CodedError
 
@@ -135,3 +135,29 @@ def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run) ->
     if _analysis_effect_set(env_file, run):  # another effect someone else applied is left alone
         _run_xprop(["-remove", EFFECT_ATOM], env_file, run)
     _set_cardinal(HEATMAP_ATOM, HEATMAPS.get(mode, 0), env_file, run)
+
+
+MODE_CONTROL_ATOM = "GAMESCOPE_XWAYLAND_MODE_CONTROL"
+SERVER_ID_ATOM = "GAMESCOPE_XWAYLAND_SERVER_ID"
+
+
+def screen_size(env_file: str, run: Runner = subprocess.run) -> Optional[Tuple[int, int]]:
+    """The size of gamescope's X screen, which is the display's, or None when it cannot be read."""
+    variables, _ = resolve_environment(env_file)
+    env = dict(os.environ)
+    env.update(variables)
+    env["LC_ALL"] = "C"
+    try:
+        result = run(["xrandr", "--current"], env=env, capture_output=True, text=True, timeout=10)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    match = re.search(r"current (\d+) x (\d+)", result.stdout or "")
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
+def set_game_resolution(width: int, height: int, env_file: str, run: Runner = subprocess.run) -> None:
+    """Makes gamescope run the game's X screen at this size and scale it up to the display, with the scaling
+    mode and filter of the quick menu. It is the property Steam's game resolution setting uses; gamescope
+    undoes it when the game ends."""
+    server = _get_cardinal(SERVER_ID_ATOM, env_file, run) or 0
+    _run_xprop(["-f", MODE_CONTROL_ATOM, "32c", "-set", MODE_CONTROL_ATOM, "%d, %d, %d, 0" % (server, width, height)], env_file, run)

@@ -137,7 +137,7 @@ class OptionTests(WrapperTestCase):
         controller.set_option("paper_white", 250)
         files = os.listdir(self.paths.luts_dir)
         self.assertEqual(len(files), 1)
-        self.assertTrue(files[0].endswith("_p250.cube"))
+        self.assertTrue(files[0].endswith("_p250_b100.cube"))
 
     def test_unknown_options_are_ignored(self):
         controller = self.make()

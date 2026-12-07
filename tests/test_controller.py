@@ -102,6 +102,7 @@ class FakeGamescope:
         self.look = None
         self.calls = []
         self.fail = False
+        self.screen = None  # no display size known: the stream's resolution is left alone
 
     def set_look(self, path, env_file):
         self.calls.append(("set", path))
@@ -125,6 +126,12 @@ class FakeGamescope:
             raise gamescope.GamescopeError("env_missing", "no gamescope")
         self.calls.append(("visualization", mode))
         self.visualization = mode
+
+    def screen_size(self, env_file):
+        return self.screen
+
+    def set_game_resolution(self, width, height, env_file):
+        self.calls.append(("resolution", (width, height)))
 
 
 class StreamInfoTests(WrapperTestCase):
@@ -274,7 +281,7 @@ class SaturationTests(WrapperTestCase):
         return Controller(self.paths, settings, gamescope_api=self.gs)
 
     def lut(self, percent):
-        return os.path.join(self.paths.luts_dir, look.lut_filename(look.Look(percent, 100, 100, options.DEFAULTS["paper_white"])))
+        return os.path.join(self.paths.luts_dir, look.lut_filename(look.Look(percent, 100, 100, options.DEFAULTS["paper_white"], 100)))
 
     def test_value_is_snapped_stored_and_lut_prepared(self):
         controller = self.make()
