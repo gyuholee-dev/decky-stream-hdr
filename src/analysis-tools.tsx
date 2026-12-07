@@ -31,8 +31,9 @@ function usePersistentOpen() {
 const UNKNOWN: StreamInfo = { visualization: null, host_gamut: null, colorspace: null, codec: null, size: null, peak: null };
 
 // The values that only change outside the plugin are read when the section comes into view and when a
-// stream starts or ends; nothing reads them over and over.
-function useOutsideValues(open: boolean, streaming: boolean) {
+// stream starts or ends; nothing reads them over and over. The peak also moves with the content
+// brightness, so a change of it is read as well.
+function useOutsideValues(open: boolean, streaming: boolean, paperWhite: number) {
   const visible = useQuickAccessVisible();
   const [info, setInfo] = useState<StreamInfo>(UNKNOWN);
 
@@ -45,7 +46,7 @@ function useOutsideValues(open: boolean, streaming: boolean) {
     return () => {
       alive = false;
     };
-  }, [open, visible, streaming]);
+  }, [open, visible, streaming, paperWhite]);
 
   const changeVisualization = (mode: Visualization) => {
     setInfo((current) => ({ ...current, visualization: mode }));
@@ -78,7 +79,7 @@ export function AnalysisTools({ status, view }: Props) {
   const [wanted, toggle] = usePersistentOpen();
   const open = wanted && !view.lockAll; // shown closed while the panel is locked
   const streaming = status.stream === "applied";
-  const { info, changeVisualization } = useOutsideValues(open, streaming);
+  const { info, changeVisualization } = useOutsideValues(open, streaming, status.paper_white);
   // A value that is not known (nothing to read it from yet) is shown as a dash.
   const known = <T,>(value: T | null | undefined, text: (value: T) => string) => (value == null ? "—" : text(value));
   const options: { data: Visualization; label: string }[] = [

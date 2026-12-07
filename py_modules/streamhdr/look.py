@@ -13,6 +13,7 @@ from __future__ import annotations
 import glob
 import math
 import os
+import threading
 from typing import List, NamedTuple, Sequence
 
 from .options import LOOK_OPTIONS, SPEC
@@ -128,7 +129,7 @@ def ensure_lut(luts_dir: str, look: Look) -> str:
     if os.path.isfile(path):
         return path
     os.makedirs(luts_dir, exist_ok=True)
-    tmp = path + ".tmp"
+    tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
     with open(tmp, "w", encoding="ascii") as handle:
         handle.write(lut_text_for(look))
     os.replace(tmp, path)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from typing import Any, Dict, Optional
 
 from .options import DEFAULTS, is_valid
@@ -43,7 +44,7 @@ class Settings:
 
     def _save(self) -> None:
         os.makedirs(os.path.dirname(self._path), exist_ok=True)
-        tmp = self._path + ".tmp"
+        tmp = "%s.%d.%d.tmp" % (self._path, os.getpid(), threading.get_ident())
         with open(tmp, "w", encoding="utf-8") as handle:
             json.dump(self._values, handle, indent=2)
         os.replace(tmp, self._path)

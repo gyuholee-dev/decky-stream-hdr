@@ -1,5 +1,6 @@
 import asyncio
 import os
+from concurrent.futures import ThreadPoolExecutor
 import pwd
 import sys
 
@@ -20,6 +21,7 @@ class Plugin:
     controller: Controller
     events: "Events | None" = None
     watcher: "safemode.KeyWatcher | None" = None
+    _option_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="streamhdr-option")
 
     async def _main(self):
         uid = pwd.getpwnam(decky.DECKY_USER).pw_uid
@@ -109,7 +111,8 @@ class Plugin:
         return await asyncio.get_running_loop().run_in_executor(None, self.controller.panel_status)
 
     async def set_option(self, name: str, value):
-        return await asyncio.get_running_loop().run_in_executor(None, self.controller.set_option, name, value)
+        # One thread, in the order the requests arrived: a slider held down sends many, and the last one must win.
+        return await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_option, name, value)
 
     async def get_stream_info(self):
         return await asyncio.get_running_loop().run_in_executor(None, self.controller.stream_info)

@@ -1,6 +1,8 @@
 import dataclasses
 import json
 import os
+import time
+import threading
 import unittest
 
 from streamhdr import gamescope, look, options, wrapper
@@ -289,6 +291,32 @@ class SaturationTests(WrapperTestCase):
         self.assertEqual(status["saturation"], 150)
         self.assertTrue(os.path.isfile(self.lut(150)))
         self.assertEqual(Settings(os.path.join(self.tmp, "settings", "settings.json")).get("saturation"), 150)
+
+    def test_many_changes_at_once_leave_the_last_one_applied(self):
+        """A slider held down sends requests from several threads at once."""
+        controller = self.make()
+        controller.on_streaming_changed(True)
+        inside = []
+        most = [0]
+        original = self.gs.set_look
+
+        def slow_set_look(path, env_file):
+            inside.append(1)
+            most[0] = max(most[0], len(inside))
+            time.sleep(0.002)
+            original(path, env_file)
+            inside.pop()
+
+        self.gs.set_look = slow_set_look
+        threads = [threading.Thread(target=controller.set_option, args=("saturation", 110 + 10 * step)) for step in range(15)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(most[0], 1)  # one request at a time
+        saved = controller.settings.get("saturation")
+        self.assertEqual(self.gs.look, self.lut(saved))  # what gamescope has is what was saved last
+        self.assertTrue(os.path.isfile(self.gs.look))
 
     def test_nothing_is_applied_while_not_streaming(self):
         controller = self.make()

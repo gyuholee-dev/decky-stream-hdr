@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import threading
 import time
 from collections import deque
 from typing import Any, Callable, Deque, Dict, List, Optional
@@ -39,6 +40,10 @@ class Controller:
     ):
         self.paths = paths
         self.settings = settings
+        # Requests come from worker threads, and a slider held down sends many of them at once. One at a
+        # time, so that the last one to be applied is the last one that was set, and so that one request
+        # does not delete a color table another has just handed to gamescope.
+        self._lock = threading.RLock()
         self.log = logger or logging.getLogger("streamhdr")
         self.gs = gamescope_api
         self.error: Optional[Dict[str, Any]] = None
@@ -158,6 +163,10 @@ class Controller:
             self.log.error("Cleanup failed: %s", exc)
 
     def reset_settings(self) -> Dict[str, Any]:
+        with self._lock:
+            return self._reset_settings_locked()
+
+    def _reset_settings_locked(self) -> Dict[str, Any]:
         """The Reset All Settings button: every option back to its default.
 
         While a stream is running the options that only apply at the next connection stay as they are."""
@@ -175,6 +184,10 @@ class Controller:
     # -- changing an option ------------------------------------------------
 
     def set_option(self, name: str, value: Any) -> Dict[str, Any]:
+        with self._lock:
+            return self._set_option_locked(name, value)
+
+    def _set_option_locked(self, name: str, value: Any) -> Dict[str, Any]:
         """Applies one change from the panel. Unknown options and options that are frozen during a stream
         are ignored; the reply shows the state as it is, so the panel can show that nothing changed."""
         if self.safe or name not in options.SPEC or (self.streaming and name in options.FROZEN_WHILE_STREAMING):
@@ -354,6 +367,10 @@ class Controller:
                 self.log.error("Could not create the color table: %s", exc)
 
     def on_streaming_changed(self, streaming: bool) -> None:
+        with self._lock:
+            return self._on_streaming_changed_locked(streaming)
+
+    def _on_streaming_changed_locked(self, streaming: bool) -> None:
         """Called when a stream starts or ends."""
         self.streaming = streaming
         if streaming:
@@ -439,6 +456,10 @@ class Controller:
         return info
 
     def set_visualization(self, mode: str) -> Dict[str, Any]:
+        with self._lock:
+            return self._set_visualization_locked(mode)
+
+    def _set_visualization_locked(self, mode: str) -> Dict[str, Any]:
         """Chooses the HDR visualization. Like the color adjustment it belongs to the stream: it is drawn only
         while one runs, so that local games are not touched. It is not saved: it ends with the plugin."""
         if mode in gamescope.VISUALIZATIONS:

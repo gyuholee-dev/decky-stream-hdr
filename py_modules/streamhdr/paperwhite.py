@@ -7,11 +7,12 @@ in options.json.
 from __future__ import annotations
 
 import os
+import threading
 
 
 def write_file(path: str, nits: int) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
+    tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
     with open(tmp, "w", encoding="ascii") as handle:
         handle.write("%d\n" % nits)
     os.replace(tmp, path)
