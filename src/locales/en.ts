@@ -34,6 +34,15 @@ export const en = {
   resetDescription: "Reset all settings to their defaults?",
   resetConfirmButton: "Reset",
   cancelButton: "Cancel",
+  overlayHotkeyLabel: "Streaming Menu Button",
+  overlayHotkeyDescription:
+    "The button to hold while streaming to open the streaming menu. Choose a controller button, since the Legion Go 2's virtual keyboard makes the default unusable. It applies from the next stream.",
+  overlayHotkeyAuto: "Auto",
+  overlayHotkeyStart: "Start",
+  overlayHotkeyBack: "Back",
+  overlayHotkeyGuide: "Guide",
+  overlayHotkeyY: "Y",
+  overlayHotkeyNone: "Disabled",
   // The hidden section under the sliders.
   colorAdjustTitle: "Color Adjustment",
   analysisTitle: "Analysis Tools",

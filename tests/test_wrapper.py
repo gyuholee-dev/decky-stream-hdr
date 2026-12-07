@@ -287,7 +287,7 @@ class WrapperScriptTests(WrapperTestCase):
 
     def test_an_older_wrapper_is_still_recognised_and_updated(self):
         wrapper.install(self.paths)
-        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v4", "streamhdr-wrapper v1")
+        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v5", "streamhdr-wrapper v1")
         with open(self.paths.client, "w") as handle:
             handle.write(old)
         self.assertTrue(wrapper.is_wrapper(self.paths.client))

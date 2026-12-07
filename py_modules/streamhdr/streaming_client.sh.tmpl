@@ -1,5 +1,5 @@
 #!/bin/sh
-# streamhdr-wrapper v4
+# streamhdr-wrapper v5
 # Installed by the StreamHDR Decky plugin in place of Steam's streaming_client.
 # The original binary is kept next to this file as streaming_client.real.
 # The __SHIM__, __FLAG__, __LSFG__ and __EVENT__ placeholders are replaced with absolute paths at install time.
@@ -22,6 +22,36 @@ if [ -f "$SHIM" ]; then
         export STREAMHDR_NO_HDR=1
     fi
     export LD_PRELOAD="$SHIM${LD_PRELOAD:+:$LD_PRELOAD}"
+fi
+# Steam in Game Mode starts the client with "--controller-overlay-hotkey none", which overrides the button chosen in
+# the Remote Play client config. That choice is also inside the --settingsdata argument (field 16, a text), so the
+# argument is replaced with it. Without a choice, or on "auto", the arguments stay as Steam gave them.
+hotkey=""
+next_is_data=""
+for arg in "$@"; do
+    if [ -n "$next_is_data" ]; then
+        spaced="$(printf '%s' "$arg" | sed 's/../& /g')"
+        case " $spaced " in
+            *" 82 01 04 62 61 63 6b "*) hotkey="back" ;;
+            *" 82 01 05 73 74 61 72 74 "*) hotkey="start" ;;
+            *" 82 01 05 67 75 69 64 65 "*) hotkey="guide" ;;
+            *" 82 01 01 79 "*) hotkey="y" ;;
+            *" 82 01 04 6e 6f 6e 65 "*) hotkey="none" ;;
+        esac
+    fi
+    if [ "$arg" = "--settingsdata" ]; then next_is_data=1; else next_is_data=""; fi
+done
+if [ -n "$hotkey" ]; then
+    count=$#
+    replace_next=""
+    while [ "$count" -gt 0 ]; do
+        arg="$1"
+        shift
+        if [ -n "$replace_next" ]; then arg="$hotkey"; fi
+        if [ "$arg" = "--controller-overlay-hotkey" ]; then replace_next=1; else replace_next=""; fi
+        set -- "$@" "$arg"
+        count=$((count - 1))
+    done
 fi
 # Tell the plugin a stream is starting. After exec this process becomes the client, so $$ is its pid.
 # A failure here must never keep the client from starting.

@@ -11,6 +11,7 @@ import { infoRoute, InfoPage } from "./info-page";
 import { KeepAll } from "./keep-all";
 import { Notice, NoticeTone } from "./notice";
 import { FieldContext, OptionSlider, OptionToggle } from "./option-fields";
+import { OverlayHotkey } from "./overlay-hotkey-field";
 import { watchMissedStream } from "./missed-toast";
 import { watchSafeMode } from "./safe-toast";
 import { refresh, useStatus } from "./status";
@@ -182,6 +183,7 @@ function Panel() {
             unavailable={!status.lsfg_available}
           />
         )}
+        <OverlayHotkey locked={view.lockAll || view.lockStreamFrozen} />
         <ColorAdjustment field={field} locked={view.lockAll} />
         <AnalysisTools status={status} view={view} />
         <Footer onRequest={send} frozen={view.lockAll} />
