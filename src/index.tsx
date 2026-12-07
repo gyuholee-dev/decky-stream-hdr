@@ -3,13 +3,14 @@ import { definePlugin, routerHook } from "@decky/api";
 import { useEffect, useRef } from "react";
 
 import { AnalysisTools } from "./analysis-tools";
+import { GroupHeader, usePersistentOpen } from "./collapsible";
 import { exitSafeMode, resetSettings, Status } from "./api";
 import { TitleView } from "./header";
 import { InfoIcon, StreamIcon } from "./icon";
 import { infoRoute, InfoPage } from "./info-page";
 import { KeepAll } from "./keep-all";
 import { Notice, NoticeTone } from "./notice";
-import { OptionSlider, OptionToggle } from "./option-fields";
+import { FieldContext, OptionSlider, OptionToggle } from "./option-fields";
 import { watchMissedStream } from "./missed-toast";
 import { watchSafeMode } from "./safe-toast";
 import { refresh, useStatus } from "./status";
@@ -89,6 +90,25 @@ function SafeExit({ onRequest }: { onRequest: (request: Promise<Status>) => void
   );
 }
 
+// The color sliders in a section of their own, closed until the user opens it (like the analysis tools).
+function ColorAdjustment({ field, locked }: { field: FieldContext; locked: boolean }) {
+  const [wanted, toggle] = usePersistentOpen("streamhdr.color.open");
+  const open = wanted && !locked; // shown closed while the panel is locked
+  return (
+    <>
+      <GroupHeader title={strings.colorAdjustTitle} open={open} disabled={locked} onToggle={toggle} />
+      {open && (
+        <>
+          <OptionSlider {...field} name="paper_white" suffix=" nits" label={strings.paperWhiteLabel} description={strings.paperWhiteDescription} />
+          <OptionSlider {...field} name="contrast" suffix="%" label={strings.contrastLabel} description={strings.contrastDescription} />
+          <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />
+          <OptionSlider {...field} name="saturation" suffix="%" label={strings.saturationLabel} description={strings.saturationDescription} />
+        </>
+      )}
+    </>
+  );
+}
+
 function Message({ text, tone }: { text: string; tone: NoticeTone }) {
   return (
     <PanelSection>
@@ -162,10 +182,7 @@ function Panel() {
             unavailable={!status.lsfg_available}
           />
         )}
-        <OptionSlider {...field} name="paper_white" suffix=" nits" label={strings.paperWhiteLabel} description={strings.paperWhiteDescription} />
-        <OptionSlider {...field} name="contrast" suffix="%" label={strings.contrastLabel} description={strings.contrastDescription} />
-        <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />
-        <OptionSlider {...field} name="saturation" suffix="%" label={strings.saturationLabel} description={strings.saturationDescription} />
+        <ColorAdjustment field={field} locked={view.lockAll} />
         <AnalysisTools status={status} view={view} />
         <Footer onRequest={send} frozen={view.lockAll} />
       </PanelSection>

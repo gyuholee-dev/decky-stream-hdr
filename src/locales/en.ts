@@ -35,6 +35,7 @@ export const en = {
   resetConfirmButton: "Reset",
   cancelButton: "Cancel",
   // The hidden section under the sliders.
+  colorAdjustTitle: "Color Adjustment",
   analysisTitle: "Analysis Tools",
   visualizationLabel: "HDR Debug Visualization",
   visualizationOff: "None",
