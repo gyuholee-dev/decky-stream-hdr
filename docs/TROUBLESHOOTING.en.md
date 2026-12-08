@@ -6,8 +6,10 @@
 
 ### General Errors
 
+- **The "HDR was not applied. Please restart." toast appears**
+  - End the stream, check that the plugin is ready, and start the stream again.
 - **The panel shows an error message**
-  - End the stream and start it again.
+  - End the stream, check that the plugin is ready, and start the stream again.
 - **Restarting the stream does not solve the error**
   - Disable or uninstall the plugin in Decky, then restart Steam.
 - **Something is wrong with the Steam screen or Game Mode**
@@ -42,3 +44,5 @@ Safe mode is for serious errors caused by the plugin, where you can't get into S
   - If MLO (Multi-Link Operation) is turned on at the router, devices that do not support MLO (such as Wi-Fi 6E devices) can see higher latency and packet loss on 6 GHz, and gameplay may not run smoothly. Turn MLO off or connect to 5 GHz Wi-Fi.
 - **The game runs in slow motion**
   - When frame generation on the host (such as NVIDIA Smooth Motion) is combined with the stream's framerate limit, some games can end up at half their real frame rate. In that case, turn off frame generation on the host; using [LSFG-VK](https://lsfg-vk.dev/) on the client is recommended instead.
+- **The external display output is unstable, or severe clipping occurs**
+  - Check that the external display's output is set to HDR, and that the port and cable meet the specifications for 4K HDR.

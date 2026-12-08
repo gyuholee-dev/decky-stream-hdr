@@ -84,14 +84,16 @@ export function InfoPage() {
             <SubHeader>{info.featuresHeading}</SubHeader>
             <Paragraph>{info.featuresIntro}</Paragraph>
             <Items items={info.features} />
-            <Paragraph>{info.featuresNote}</Paragraph>
           </Section>
           <Section heading={info.usageHeading}>
             <Items items={info.usage} ordered />
+            <SubHeader>{info.fourKHeading}</SubHeader>
+            <Items items={info.fourK} />
             <SubHeader>{info.frameHeading}</SubHeader>
             <Items items={info.frame} />
+            <SubHeader>{info.colorHeading}</SubHeader>
+            <Items items={info.color} />
             <SubHeader>{info.analysisHeading}</SubHeader>
-            <Paragraph>{info.analysisIntro}</Paragraph>
             <Items items={info.analysis} />
           </Section>
           <Section heading={info.requirementsHeading}>
