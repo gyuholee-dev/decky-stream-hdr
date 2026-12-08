@@ -1,5 +1,6 @@
 import { DialogBody, DialogButton, Focusable, Navigation } from "@decky/ui";
 
+import { useRef } from "react";
 import type { ReactNode } from "react";
 
 import { RepositoryIcon } from "./icon";
@@ -66,9 +67,10 @@ function Items({ items, ordered }: { items: string[]; ordered?: boolean }) {
 
 export function InfoPage() {
   const info = strings.info;
+  const buttonBox = useRef<HTMLDivElement>(null);
   return (
-    // The back button returns to the previous screen. The window scrolls with the stick or d-pad.
-    <ScrollWindow onCancel={() => Navigation.NavigateBack()}>
+    // The back button returns to the previous screen. The window scrolls with the stick or d-pad; reaching the end focuses the GitHub button.
+    <ScrollWindow onCancel={() => Navigation.NavigateBack()} onReachEnd={() => buttonBox.current?.querySelector("button")?.focus()}>
       <div
         style={{
           padding: "0 30px 24px",
@@ -111,17 +113,19 @@ export function InfoPage() {
           <Section heading={info.detailsHeading}>
             <Items items={[`${info.version}: ${pluginInfo.version}`, `${info.author}: ${pluginInfo.author}`, `${info.license}: ${pluginInfo.license}`]} />
             {/* A button at the right edge: as tall as Steam's own buttons (like Reset All Settings), but only as wide as its content. */}
-            <Focusable style={{ display: "flex", justifyContent: "flex-end" }}>
-              <DialogButton
-                onClick={() => Navigation.NavigateToExternalWeb(pluginInfo.repositoryUrl)}
-                style={{ width: "auto", minWidth: "auto", paddingLeft: "28px", paddingRight: "28px", display: "inline-flex", alignItems: "center" }}
-              >
-                <span style={{ display: "inline-flex", marginRight: "10px" }}>
-                  <RepositoryIcon />
-                </span>
-                {strings.githubButton}
-              </DialogButton>
-            </Focusable>
+            <div ref={buttonBox}>
+              <Focusable style={{ display: "flex", justifyContent: "flex-end" }}>
+                <DialogButton
+                  onClick={() => Navigation.NavigateToExternalWeb(pluginInfo.repositoryUrl)}
+                  style={{ width: "auto", minWidth: "auto", paddingLeft: "28px", paddingRight: "28px", display: "inline-flex", alignItems: "center" }}
+                >
+                  <span style={{ display: "inline-flex", marginRight: "10px" }}>
+                    <RepositoryIcon />
+                  </span>
+                  {strings.githubButton}
+                </DialogButton>
+              </Focusable>
+            </div>
           </Section>
         </DialogBody>
       </div>

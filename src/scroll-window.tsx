@@ -1,5 +1,5 @@
 import { Focusable, GamepadButton, ModalPosition, ScrollPanelGroup, gamepadDialogClasses, scrollPanelClasses } from "@decky/ui";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 // A page that scrolls with the gamepad. When the content is taller than the window, the window can take
@@ -19,7 +19,7 @@ const css = `
 .${CONTAINER_CLASS} .${scrollPanelClasses.ScrollPanel}.gpfocuswithin::-webkit-scrollbar-thumb { background-color: currentColor; }
 `;
 
-export function ScrollWindow({ children, onCancel }: { children: ReactNode; onCancel?: (event: CustomEvent) => void }) {
+export function ScrollWindow({ children, onCancel, onReachEnd }: { children: ReactNode; onCancel?: (event: CustomEvent) => void; onReachEnd?: () => void }) {
   const panelRef = useRef<HTMLElement>(null);
   const [overflowing, setOverflowing] = useState(false);
 
@@ -28,6 +28,23 @@ export function ScrollWindow({ children, onCancel }: { children: ReactNode; onCa
     const panel = panelRef.current;
     if (panel) setOverflowing(panel.scrollHeight > panel.clientHeight);
   }, [children]);
+
+  // Calls onReachEnd when the scrolling arrives at the bottom (not on every scroll event while it stays there).
+  const reachEnd = useRef(onReachEnd);
+  reachEnd.current = onReachEnd;
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || !overflowing) return;
+    const atEnd = () => panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1;
+    let wasAtEnd = atEnd();
+    const onScroll = () => {
+      const now = atEnd();
+      if (now && !wasAtEnd) reachEnd.current?.();
+      wasAtEnd = now;
+    };
+    panel.addEventListener("scroll", onScroll);
+    return () => panel.removeEventListener("scroll", onScroll);
+  }, [overflowing]);
 
   const panel = (
     <ScrollPanelGroup {...({ ref: panelRef, focusable: false, style: { flex: 1, minHeight: 0 } } as object)}>
