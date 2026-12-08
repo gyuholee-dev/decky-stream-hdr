@@ -13,6 +13,7 @@ import { Notice, NoticeTone } from "./notice";
 import { FieldContext, OptionSlider, OptionToggle } from "./option-fields";
 import { OverlayHotkey } from "./overlay-hotkey-field";
 import { watchMissedStream } from "./missed-toast";
+import { watchReady } from "./ready-toast";
 import { watchSafeMode } from "./safe-toast";
 import { refresh, useStatus } from "./status";
 import { ErrorInfo, errorText, strings } from "./strings";
@@ -174,15 +175,14 @@ function Panel() {
         {boxes}
         <OptionToggle {...field} name="hdr_enabled" label={strings.hdrToggleLabel} description={strings.hdrToggleDescription} />
         <OptionToggle {...field} name="upscale_enabled" label={strings.upscaleToggleLabel} description={strings.upscaleToggleDescription} />
-        {!view.demo && (
-          <OptionToggle
-            {...field}
-            name="lsfg_enabled"
-            label={strings.lsfgToggleLabel}
-            description={status.lsfg_available ? strings.lsfgToggleDescription : strings.lsfgUnavailableDescription}
-            unavailable={!status.lsfg_available}
-          />
-        )}
+        {/* In the demo state frame generation is shown too, drawn as on and available. */}
+        <OptionToggle
+          {...field}
+          name="lsfg_enabled"
+          label={strings.lsfgToggleLabel}
+          description={status.lsfg_available || view.demo ? strings.lsfgToggleDescription : strings.lsfgUnavailableDescription}
+          unavailable={!status.lsfg_available && !view.demo}
+        />
         <OverlayHotkey locked={view.lockAll || view.lockStreamFrozen} />
         <ColorAdjustment field={field} locked={view.lockAll} />
         <AnalysisTools status={status} view={view} />
@@ -242,6 +242,7 @@ export default definePlugin(() => {
   routerHook.addRoute(infoRoute, () => <InfoPage />, { exact: true });
   const stopWatchingSafeMode = watchSafeMode();
   const stopWatchingMissedStream = watchMissedStream();
+  const stopWatchingReady = watchReady();
 
   return {
     name: strings.pluginName,
@@ -252,6 +253,7 @@ export default definePlugin(() => {
       routerHook.removeRoute(infoRoute);
       stopWatchingSafeMode();
       stopWatchingMissedStream();
+      stopWatchingReady();
     },
   };
 });

@@ -177,7 +177,7 @@ function Preview() {
             ))}
           </select>
         </label>
-        <p className="note">Add ?lang=koreana to the address to try another language.</p>
+        <p className="note">Add ?lang=en or ?lang=ko to the address to pick the language. Without it, the browser's language is used.</p>
         <label>
           Backend latency: {latency} ms
           <input

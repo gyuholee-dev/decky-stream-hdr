@@ -12,7 +12,7 @@ const SIGNAL_LIMIT_MS = 60000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function screenReady(): Promise<"signal" | "delay"> {
+export async function screenReady(): Promise<"signal" | "delay"> {
   const app = (window as any).App;
   if (typeof app?.WaitForServicesInitialized === "function") {
     try {

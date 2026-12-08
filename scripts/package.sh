@@ -4,6 +4,7 @@
 #   scripts/package.sh            needs dist/ (yarn build) and backend/out/sdl_hdr_shim.so (make -C backend)
 #   scripts/package.sh --no-shim  skips the injection library, only useful to check the zip layout
 #
+# The release also gets <zip>.sha256 and install.sh, which are uploaded with the zip.
 # The staged plugin folder is left in release/stage/decky-stream-hdr for scripts/install-dev.sh.
 set -eu
 
@@ -38,3 +39,13 @@ zip_path="release/decky-stream-hdr-$version.zip"
 rm -f "$zip_path"
 (cd release/stage && python3 -m zipfile -c "../decky-stream-hdr-$version.zip" decky-stream-hdr)
 echo "Created $zip_path"
+
+# Published next to the zip: the checksum that install.sh checks the download against, and install.sh itself.
+if command -v sha256sum >/dev/null 2>&1; then
+    checksum=$(sha256sum "$zip_path" | cut -d' ' -f1)
+else
+    checksum=$(shasum -a 256 "$zip_path" | cut -d' ' -f1)
+fi
+printf '%s  %s\n' "$checksum" "$(basename "$zip_path")" > "$zip_path.sha256"
+cp scripts/install.sh release/install.sh
+echo "Created $zip_path.sha256 and release/install.sh"

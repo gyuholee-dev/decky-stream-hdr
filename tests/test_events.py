@@ -11,8 +11,10 @@ from streamhdr.events import ANY_CHANGE, IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, I
 from streamhdr.paths import Paths
 
 
-def make_proc(root, pid, argv):
+def make_proc(root, pid, argv, ppid=1):
     os.makedirs(os.path.join(root, str(pid)), exist_ok=True)
+    with open(os.path.join(root, str(pid), "stat"), "w") as handle:
+        handle.write("%d (steam) S %d 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n" % (pid, ppid))
     with open(os.path.join(root, str(pid), "cmdline"), "wb") as handle:
         handle.write(b"\0".join(part.encode() for part in argv) + b"\0")
 
@@ -351,6 +353,26 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
         await self.settle()
         self.assertEqual(self.steam_exits, [1])
         self.assertFalse(self.events.steam_running())
+
+    async def test_a_steam_process_started_by_a_running_steam_is_not_a_steam_exit(self):
+        make_proc(self.proc, 820, [STEAM_CLIENT, "-gamepadui"])
+        make_proc(self.proc, 821, [STEAM_CLIENT, "-gamepadui"], ppid=820)
+        self.make_events().start()
+        self.end_process(821)
+        await self.settle()
+        self.assertEqual(self.steam_exits, [])
+        self.assertTrue(self.events.steam_running())
+        self.end_process(820)
+        await self.settle()
+        self.assertEqual(self.steam_exits, [1])
+
+    async def test_a_steam_process_whose_parent_is_not_steam_is_a_steam_exit(self):
+        make_proc(self.proc, 822, [STEAM_CLIENT], ppid=900)  # started by pressure-vessel, say
+        make_proc(self.proc, 900, ["pv-adverb"])
+        self.make_events().start()
+        self.end_process(822)
+        await self.settle()
+        self.assertEqual(self.steam_exits, [1])
 
     async def test_only_the_steam_client_counts_as_steam(self):
         make_proc(self.proc, 803, ["/usr/bin/steam"])

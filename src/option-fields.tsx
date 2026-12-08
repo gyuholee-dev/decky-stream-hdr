@@ -26,17 +26,18 @@ type ToggleName = "hdr_enabled" | "lsfg_enabled" | "upscale_enabled";
 
 // `unavailable` shows the switch off and greyed out, for something this device cannot do.
 export function OptionToggle({ name, status, view, change, label, description, unavailable }: FieldContext & Texts & { name: ToggleName; unavailable?: boolean }) {
+  const drawnOn = view.demo && (name === "hdr_enabled" || name === "lsfg_enabled");
   return (
     <PanelSectionRow>
       <ToggleField
         label={label}
         description={<KeepAll>{description}</KeepAll>}
         // While locked, HDR is shown off: the stream does not get it.
-        checked={(view.demo && name === "hdr_enabled") || (!unavailable && !(view.lockAll && name === "hdr_enabled") && status[name])}
+        checked={drawnOn || (!unavailable && !(view.lockAll && name === "hdr_enabled") && status[name])}
         disabled={view.lockAll || unavailable || (view.lockStreamFrozen && options[name].frozenWhileStreaming)}
-        // In the demo state HDR is only drawn as on, so pressing it must not change the real setting.
+        // In the demo state HDR and frame generation are only drawn as on, so pressing them must not change the real setting.
         onChange={(enabled: boolean) => {
-          if (!(view.demo && name === "hdr_enabled")) change({ [name]: enabled }, setOption(name, enabled));
+          if (!drawnOn) change({ [name]: enabled }, setOption(name, enabled));
         }}
       />
     </PanelSectionRow>

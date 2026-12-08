@@ -184,6 +184,27 @@ def find_steam_pids(proc_root: str = "/proc") -> List[int]:
     return [int(entry) for entry in entries if entry.isdigit() and is_steam_client(int(entry), proc_root)]
 
 
+def parent_pid(pid: int, proc_root: str = "/proc") -> Optional[int]:
+    try:
+        with open(os.path.join(proc_root, str(pid), "stat"), "rb") as handle:
+            return int(handle.read(4096).decode("utf-8", "replace").rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def describe_process(pid: int, proc_root: str = "/proc") -> str:
+    """Parent pid and the start of the command line, to tell Steam's processes apart in the log."""
+    try:
+        with open(os.path.join(proc_root, str(pid), "stat"), "rb") as handle:
+            ppid = handle.read(4096).decode("utf-8", "replace").rsplit(")", 1)[1].split()[1]
+        with open(os.path.join(proc_root, str(pid), "cmdline"), "rb") as handle:
+            args = handle.read(4096).split(b"\0")
+    except (OSError, IndexError):
+        return "?"
+    shown = " ".join(a.decode("utf-8", "replace") for a in args[:8])
+    return "parent %s: %s" % (ppid, shown[:300])
+
+
 def process_age(pid: int, proc_root: str = "/proc") -> Optional[float]:
     """Seconds since the process started, or None when that cannot be read."""
     try:
@@ -256,6 +277,8 @@ class Events:
         self._inotify: Optional[Inotify] = None
         self._tracked_pid: Optional[int] = None
         self._tracked_fd: Optional[int] = None
+        self._steam_parent: Dict[int, Optional[int]] = {}  # pid -> its parent when we found it
+        self._steam_info: Dict[int, str] = {}  # pid -> parent and command line, for the log
         self._steam_fds: Dict[int, int] = {}  # pid -> pidfd of every Steam client process we know about
         self._streaming = False
         self._timer: Optional[asyncio.TimerHandle] = None
@@ -417,6 +440,8 @@ class Events:
             except OSError:
                 continue  # already gone
             self._steam_fds[pid] = fd
+            self._steam_info[pid] = describe_process(pid, self._proc_root)
+            self._steam_parent[pid] = parent_pid(pid, self._proc_root)
             self._loop.add_reader(fd, self._steam_ended, pid)
 
     def _forget_steam(self, pid: int) -> None:
@@ -431,7 +456,15 @@ class Events:
 
     def _steam_ended(self, pid: int) -> None:
         self._forget_steam(pid)
-        self._log.info("Steam client process %d ended", pid)
+        self._log.info("Steam client process %d ended (%s)", pid, self._steam_info.pop(pid, "?"))
+        # A Steam client process that a running Steam client started (the one that ran a game, for example) can
+        # end while Steam goes on. Putting the original client back then would take the wrapper out of a Steam
+        # that still runs, and the plugin would not be ready again for a while. Only a client that no other
+        # Steam client started ends Steam.
+        parent = self._steam_parent.pop(pid, None)
+        if parent is not None and parent in find_steam_pids(self._proc_root):
+            self._log.info("It was started by Steam client process %d, which still runs: Steam has not ended", parent)
+            return
         if self._on_steam_exit is not None:
             self._on_steam_exit()
         self._track_steam()

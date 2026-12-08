@@ -1,6 +1,6 @@
 {
   "name": "decky-stream-hdr",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "description": "StreamHDR is a Decky plugin that adds native HDR streaming to Remote Play on SteamOS.",
   "type": "module",
   "scripts": {

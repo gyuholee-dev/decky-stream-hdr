@@ -1,6 +1,5 @@
 import { DropdownItem, PanelSectionRow } from "@decky/ui";
 
-import { KeepAll } from "./keep-all";
 import { DEFAULT_HOTKEY, useOverlayHotkey } from "./overlay-hotkey";
 import { strings } from "./strings";
 
@@ -20,7 +19,6 @@ export function OverlayHotkey({ locked }: { locked: boolean }) {
     <PanelSectionRow>
       <DropdownItem
         label={strings.overlayHotkeyLabel}
-        description={<KeepAll>{strings.overlayHotkeyDescription}</KeepAll>}
         rgOptions={options}
         selectedOption={hotkey ?? DEFAULT_HOTKEY}
         disabled={locked}
