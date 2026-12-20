@@ -9,7 +9,7 @@ import time
 from collections import deque
 from typing import Any, Callable, Deque, Dict, List, Optional
 
-from . import clientconfig, gamescope, look, options, paperwhite, streaminfo, wrapper
+from . import clientconfig, gamescope, look, lsfg, options, paperwhite, streaminfo, wrapper
 from .errors import info_for
 from .paths import Paths
 from .settings import Settings
@@ -84,6 +84,7 @@ class Controller:
     def _prepare(self) -> None:
         """Everything the wrapper will need once it is in."""
         self.apply_paper_white()
+        self.ensure_lsfg_profile()
         wrapper.set_enabled(self.paths, bool(self.settings.get("hdr_enabled")))
         wrapper.set_lsfg(self.paths, bool(self.settings.get("lsfg_enabled")))
         self._clean = wrapper.is_elf(self.paths.client)
@@ -149,6 +150,7 @@ class Controller:
         self._remove_look()
         try:
             wrapper.uninstall(self.paths)
+            lsfg.remove_profile(self.paths)
             shutil.rmtree(self.paths.luts_dir, ignore_errors=True)
             for path in (self.paths.paper_white, self.paths.safe_mode):
                 if os.path.exists(path):
@@ -198,6 +200,7 @@ class Controller:
             self.apply_hdr(self.settings.get(name))
         elif name == "lsfg_enabled":
             self._retry_wrapper()
+            self.ensure_lsfg_profile()
             self.apply_hdr(self.settings.get("hdr_enabled"))
         elif name == "paper_white":
             self.apply_paper_white()
@@ -248,6 +251,15 @@ class Controller:
         except OSError as exc:
             self.paper_white_error = info_for("file_operation_failed", str(exc))
             self.log.error("Could not save the paper white: %s", exc)
+
+    # -- frame generation --------------------------------------------------
+
+    def ensure_lsfg_profile(self) -> None:
+        """Puts the plugin's profile in LSFG-VK's list, where its settings are changed."""
+        try:
+            lsfg.ensure_profile(self.paths)
+        except OSError as exc:
+            self.log.error("Could not add the frame generation profile: %s", exc)
 
     # -- changes from outside ---------------------------------------------
 
@@ -523,7 +535,7 @@ class Controller:
             "hdr_active": hdr_active,
             "lsfg_enabled": bool(self.settings.get("lsfg_enabled")),
             "upscale_enabled": bool(self.settings.get("upscale_enabled")),
-            "lsfg_available": wrapper.lsfg_available(self.paths),
+            "lsfg_available": lsfg.available(self.paths),
             "saturation": self.settings.get("saturation"),
             "contrast": self.settings.get("contrast"),
             "gamma": self.settings.get("gamma"),

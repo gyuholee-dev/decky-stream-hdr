@@ -177,10 +177,6 @@ def set_lsfg(paths: Paths, enabled: bool) -> None:
     _set_flag(paths, paths.lsfg_flag, enabled)
 
 
-def lsfg_available(paths: Paths) -> bool:
-    return os.path.isfile(paths.lsfg_config) and any(os.path.isfile(path) for path in paths.lsfg_manifests)
-
-
 def _set_flag(paths: Paths, flag: str, enabled: bool) -> None:
     if enabled:
         owner = _owner_of(os.path.dirname(paths.client)) if os.path.isdir(os.path.dirname(paths.client)) else None

@@ -20,7 +20,7 @@ DEMO_NAME = "demo"
 # While this file exists the plugin is in safe mode and does nothing (see safemode.py).
 SAFE_MODE_NAME = "safe_mode"
 # LSFG-VK, a frame generation Vulkan layer: where its manifest and configuration are looked for.
-LSFG_MANIFEST_NAME = "VkLayer_LS_frame_generation.json"
+LSFG_MANIFEST_NAME = "VkLayer_LSFGVK_frame_generation.json"
 LSFG_USER_MANIFEST_DIR = os.path.join(".local", "share", "vulkan", "implicit_layer.d")
 LSFG_SYSTEM_MANIFEST_DIRS = ("/usr/share/vulkan/implicit_layer.d", "/etc/vulkan/implicit_layer.d")
 

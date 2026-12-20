@@ -30,7 +30,7 @@ Node.js, yarn(1.x), Python 3가 필요하고, 주입 라이브러리를 빌드�
 3. **Content Brightness:** X11의 SDL 렌더러는 SDR 흰색 기준을 80 nits로 잡아 스트림이 어둡게 보입니다. 주입 라이브러리가 렌더러를 만들기 직전에 창 속성 `SDL.window.SDR_white_level`을 `Content Brightness ÷ 80`으로 설정합니다. 이 값은 스트림의 첫 렌더러를 만들 때 정해져 이후 렌더러에도 그대로 쓰입니다. 스트리밍 중의 변경은 렌더러가 아니라 색 조정의 LUT에 게인(`현재 값 ÷ 스트림이 시작될 때의 값`)으로 적용합니다. 렌더러의 색 게인(`SDL_SetRenderColorScale`)은 외장 모니터 등에서 화면에 반영되지 않기 때문입니다.
 4. **FSR 업스케일:** 클라이언트는 스트림을 디스플레이 크기로 직접 확대해서 그리기 때문에 gamescope의 스케일러(FSR, 퀵 메뉴의 비율 모드와 스케일링 필터)가 쓰이지 않습니다. FSR Upscaling이 켜져 있고 Steam의 해상도 제한(`localconfig.vdf`의 `ClientConfig`, 필드 2와 3)이 디스플레이 해상도보다 작으면, 스트림이 시작될 때 `GAMESCOPE_XWAYLAND_MODE_CONTROL` 속성으로 게임 해상도를 그 값으로 지정합니다. Steam의 게임 해상도 설정이 쓰는 속성이며, 스트림은 해상도 제한 크기로 그려지고 gamescope가 디스플레이 크기로 확대합니다. 이 속성은 gamescope가 게임이 끝날 때 되돌립니다.
 5. **Controller Overlay:** Steam은 게임 모드에서 이 설정을 숨기고 스트리밍 클라이언트를 `--controller-overlay-hotkey none`으로 실행합니다. Legion Go 2는 가상 키보드 때문에 기본값이 ESC로 잡혀 스트리밍 메뉴를 열 수 없었습니다. 플러그인은 Remote Play 클라이언트 설정(프로토콜 버퍼의 필드 16)을 `SteamClient.RemotePlay`로 읽고 써서 값을 Steam에 저장합니다. 퀵 액세스 패널에는 `SteamClient.RemotePlay`가 없어 패널을 연 메인 페이지(`window.opener`)에서 가져옵니다. 래퍼(v5)는 `--settingsdata`에 담긴 저장값으로 `--controller-overlay-hotkey none`을 바꿔 실행하며, 자동이거나 값이 없으면 Steam이 준 인자를 그대로 둡니다. 클라이언트가 시작할 때 한 번만 읽는 값이라 스트리밍 중에는 변경할 수 없습니다.
-6. **프레임 생성:** 플래그(`lsfg`)가 있으면 래퍼가 LSFG-VK 설정(`~/.config/lsfg-vk/conf.toml`)의 `current_profile`을 `LSFG_PROCESS`로 지정합니다. LSFG-VK는 설정이 바뀌면 앱이 swapchain을 다시 만들어야 새 값을 읽는데 스트리밍 클라이언트는 다시 만들지 않으므로, 주입 라이브러리가 설정 파일의 변경을 보고 수직 동기를 잠깐 전환해 다시 만들게 합니다.
+6. **프레임 생성:** 플래그(`lsfg`)가 있으면 플러그인이 LSFG-VK 2 설정(`~/.config/lsfg-vk/conf.toml`)에 `StreamHDR` 프로필 하나를 만들고, 래퍼가 `LSFGVK_PROFILE`로 지정합니다. 다른 프로필은 건드리지 않습니다. LSFG-VK는 설정이 바뀌면 앱이 swapchain을 다시 만들어야 새 값을 읽을 수 있는데 스트리밍 클라이언트는 다시 만들지 않으므로, 주입 라이브러리가 설정 파일의 변경을 보고 수직 동기를 잠깐 전환해 다시 만들게 합니다.
 7. **색역 기록:** 주입 라이브러리가 클라이언트가 만드는 영상(YCbCr) 텍스처의 색역과 전달 함수를 `host_gamut` 파일에 기록합니다.
 8. **설치 시점:** 래퍼는 Steam이 실행 중일 때만 설치합니다. 원본이 깨끗하게 있었다면(플러그인이 로드될 때 원본이었거나 Steam 종료 때 복원했다면) Steam이 시작된 지 15초 뒤에 설치합니다. 래퍼가 남은 채 Steam이 시작됐을 수 있는 경우(강제 전원 차단 등)에는 Steam이 파일을 복원하고 다시 시작하는 시간을 고려해 30초를 기다립니다. 이 시간 안에 패널에서 설정을 바꿔도 바로 설치하지 않고 설정만 저장합니다. 래퍼와 주입 라이브러리가 설치되어 오류와 안전 모드가 아닌 상태를 "준비됨"으로 봅니다.
 9. **Steam 종료 시 복원:** `steamrt64/steam` 프로세스를 `pidfd`로 지켜보다가 Steam 최상위 클라이언트가 끝나면 즉시 원본을 복원합니다. 이미 실행 중인 Steam 클라이언트가 띄운 하위 프로세스(게임을 종료할 때 끝나는 프로세스 등)는 부모가 살아 있으므로 Steam 종료로 보지 않습니다. 이 경우에 복원하면 Steam이 계속 실행 중인데도 래퍼가 빠져, 다시 설치되는 15초 동안 플러그인이 준비되지 않고 그사이 시작한 스트리밍에는 적용되지 않기 때문입니다. 프로세스가 끝날 때마다 그 프로세스의 부모와 명령줄 앞부분을 로그에 남깁니다.
@@ -50,7 +50,7 @@ Node.js, yarn(1.x), Python 3가 필요하고, 주입 라이브러리를 빌드�
 |---|---|---|---|
 | HDR Streaming | 켬 | 켬 / 끔 | 스트리밍 중 변경 불가, 다음 접속부터 적용 |
 | FSR Upscaling | 켬 | 켬 / 끔 | 스트리밍 중 변경 불가, 다음 접속부터 적용 |
-| Frame Generation | 끔 | 켬 / 끔 | LSFG-VK 필요, 스트리밍 중 변경 불가, 다음 접속부터 적용 |
+| Frame Generation | 끔 | 켬 / 끔 | LSFG-VK 2.0 이상 필요, 스트리밍 중 변경 불가, 다음 접속부터 적용 |
 | Controller Overlay | 자동 | 자동 / Start / Back / Guide / Y / 사용 안 함 | Steam의 Remote Play 클라이언트 설정에 저장(플러그인 설정 파일에 저장하지 않음), 스트리밍 중 변경 불가, 다음 접속부터 적용 |
 | Content Brightness | 200 nits | 80 ~ 480 nits, 10 nits 단위 | 스트리밍 중 변경 가능 |
 | Contrast | 100% | 0 ~ 200%, 5 단위 | 스트리밍 중 변경 가능 |
