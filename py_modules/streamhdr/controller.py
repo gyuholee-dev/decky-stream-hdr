@@ -152,6 +152,7 @@ class Controller:
         self._remove_look()
         try:
             wrapper.uninstall(self.paths)
+            lsfg.remove_profile(self.paths)
             shutil.rmtree(self.paths.luts_dir, ignore_errors=True)
             for path in (self.paths.paper_white, self.paths.safe_mode):
                 if os.path.exists(path):
@@ -260,6 +261,7 @@ class Controller:
         running: the check can run a short Vulkan program, and the files are in use."""
         if self.streaming or self.safe:
             return
+        self.ensure_lsfg_profile()
         result = self.lsfg_checker.check(self.paths)
         with self._lock:
             changed = result != self._lsfg
@@ -280,6 +282,13 @@ class Controller:
             wrapper.set_lsfg(self.paths, self._lsfg_wanted(), self._lsfg.kind, self._lsfg.stamp)
         except OSError as exc:
             self.log.error("Could not write the frame generation flag: %s", exc)
+
+    def ensure_lsfg_profile(self) -> None:
+        """Puts the plugin's profile in LSFG-VK's list, where its settings are changed."""
+        try:
+            lsfg.ensure_profile(self.paths)
+        except OSError as exc:
+            self.log.error("Could not add the frame generation profile: %s", exc)
 
     # -- changes from outside ---------------------------------------------
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# streamhdr-wrapper v8
+# streamhdr-wrapper v10
 # Installed by the StreamHDR Decky plugin in place of Steam's streaming_client.
 # The original binary is kept next to this file as streaming_client.real.
 # The __SHIM__, __FLAG__, __LSFG__ and __EVENT__ placeholders are replaced with absolute paths at install time.
@@ -29,28 +29,12 @@ if [ -f "$LSFG" ]; then
     conf="${HOME:-}/.config/lsfg-vk/conf.toml"
     if [ -n "$lsfg_same" ]; then
         if [ "$lsfg_kind" = "v2" ]; then
-            # LSFG-VK 2 does not see which game is streamed, but Steam names it in the arguments (--appid). The
-            # profile of that game, as the user keeps it in LSFG-VK, is handed over by its name. A game without
-            # a profile gets no frame generation.
-            appid=""
-            previous=""
-            for arg in "$@"; do
-                if [ "$previous" = "--appid" ]; then
-                    appid="$arg"
-                fi
-                previous="$arg"
-            done
-            if [ -n "$appid" ]; then
-                profile="$(awk -v id="$appid" '
-                    /^[ \t]*\[/ { if (hit && name != "") print name; name = ""; hit = 0 }
-                    /^[ \t]*name[ \t]*=/ { text = $0; sub(/^[^"]*"/, "", text); sub(/".*$/, "", text); name = text }
-                    /^[ \t]*active_in[ \t]*=/ { if (index($0, "\"" id "\"")) hit = 1 }
-                    END { if (hit && name != "") print name }
-                ' "$conf" 2>/dev/null | head -n 1)"
-                if [ -n "$profile" ]; then
-                    export LSFGVK_PROFILE="$profile"
-                    lsfg_on=1
-                fi
+            # LSFG-VK 2 acts on the profile that a program names: the stream gets the plugin's own profile,
+            # "StreamHDR", where the user keeps the settings of frame generation for streams.
+            profile="$(sed -n 's/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\(StreamHDR\)".*/\1/p' "$conf" 2>/dev/null | head -n 1)"
+            if [ -n "$profile" ]; then
+                export LSFGVK_PROFILE="$profile"
+                lsfg_on=1
             fi
         elif [ "$lsfg_kind" = "v1" ]; then
             # LSFG-VK 1 acts on a program that names one of its profiles; give the stream the selected one.
