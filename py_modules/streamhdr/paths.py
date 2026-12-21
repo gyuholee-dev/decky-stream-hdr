@@ -20,7 +20,9 @@ DEMO_NAME = "demo"
 # While this file exists the plugin is in safe mode and does nothing (see safemode.py).
 SAFE_MODE_NAME = "safe_mode"
 # LSFG-VK, a frame generation Vulkan layer: where its manifest and configuration are looked for.
-LSFG_MANIFEST_NAME = "VkLayer_LSFGVK_frame_generation.json"
+LSFG_MANIFEST_NAME = "VkLayer_LSFGVK_frame_generation.json"  # LSFG-VK 2
+LSFG1_MANIFEST_NAME = "VkLayer_LS_frame_generation.json"  # LSFG-VK 1
+LS_APP_ID = "993090"  # Lossless Scaling, which provides the DLL that LSFG-VK reads
 LSFG_USER_MANIFEST_DIR = os.path.join(".local", "share", "vulkan", "implicit_layer.d")
 LSFG_SYSTEM_MANIFEST_DIRS = ("/usr/share/vulkan/implicit_layer.d", "/etc/vulkan/implicit_layer.d")
 
@@ -63,8 +65,11 @@ class Paths:
     console_log: str
     # Frame generation: our switch for it, and what shows that LSFG-VK is installed.
     lsfg_flag: str
-    lsfg_manifests: Tuple[str, ...]
+    lsfg_manifests: Tuple[str, ...]  # LSFG-VK 2
+    lsfg_manifests_v1: Tuple[str, ...]
     lsfg_config: str
+    ls_dir: str  # where Steam puts Lossless Scaling by default
+    ls_manifest: str  # Steam's record of that installation
     demo: str
     safe_mode: str
 
@@ -73,6 +78,7 @@ class Paths:
         client = find_streaming_client(home)
         data_dir = os.path.join(home, ".local", "share", DATA_DIR_NAME)
         uid = os.getuid() if uid is None else uid
+        steam_root = os.path.dirname(os.path.dirname(client))  # the client sits in <Steam>/steamrt64/
         return Paths(
             client=client,
             real=client + ".real",
@@ -94,7 +100,13 @@ class Paths:
                 os.path.join(folder, LSFG_MANIFEST_NAME)
                 for folder in (os.path.join(home, LSFG_USER_MANIFEST_DIR),) + LSFG_SYSTEM_MANIFEST_DIRS
             ),
+            lsfg_manifests_v1=tuple(
+                os.path.join(folder, LSFG1_MANIFEST_NAME)
+                for folder in (os.path.join(home, LSFG_USER_MANIFEST_DIR),) + LSFG_SYSTEM_MANIFEST_DIRS
+            ),
             lsfg_config=os.path.join(home, ".config", "lsfg-vk", "conf.toml"),
+            ls_dir=os.path.join(steam_root, "steamapps", "common", "Lossless Scaling"),
+            ls_manifest=os.path.join(steam_root, "steamapps", "appmanifest_%s.acf" % LS_APP_ID),
             demo=os.path.join(data_dir, DEMO_NAME),
             safe_mode=os.path.join(data_dir, SAFE_MODE_NAME),
         )

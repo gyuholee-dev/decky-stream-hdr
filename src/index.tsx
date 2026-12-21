@@ -121,6 +121,21 @@ function Message({ text, tone }: { text: string; tone: NoticeTone }) {
   );
 }
 
+// Why frame generation cannot be used, in words (the state comes from the backend, see lsfg.py).
+function lsfgReason(texts: typeof strings, state: string): string {
+  const reasons: Record<string, string> = {
+    lsfg_missing: texts.lsfgReasonLsfgMissing,
+    config_missing: texts.lsfgReasonConfigMissing,
+    engine_mismatch: texts.lsfgReasonEngineMismatch,
+    ls_missing: texts.lsfgReasonLsMissing,
+    ls_updating: texts.lsfgReasonLsUpdating,
+    ls_branch: texts.lsfgReasonLsBranch,
+    dll_missing: texts.lsfgReasonDllMissing,
+    probe_failed: texts.lsfgReasonProbeFailed,
+  };
+  return reasons[state] ?? texts.lsfgUnavailableDescription;
+}
+
 function Panel() {
   const { status, failed, send, change } = useStatus();
   // Opening the panel again reads the status again: that is also when a stream without the plugin is looked for.
@@ -180,7 +195,7 @@ function Panel() {
           {...field}
           name="lsfg_enabled"
           label={strings.lsfgToggleLabel}
-          description={status.lsfg_available || view.demo ? strings.lsfgToggleDescription : strings.lsfgUnavailableDescription}
+          description={status.lsfg_available || view.demo ? strings.lsfgToggleDescription : lsfgReason(strings, status.lsfg_state)}
           unavailable={!status.lsfg_available && !view.demo}
         />
         <OverlayHotkey locked={view.lockAll || view.lockStreamFrozen} />

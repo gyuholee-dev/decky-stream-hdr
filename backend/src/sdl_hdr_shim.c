@@ -132,7 +132,8 @@ typedef bool (*GetRenderVSyncFunction)(SDL_Renderer *, int *);
 /* Where LSFG-VK reads its configuration from. */
 static bool lsfg_config_time(struct timespec *modified) {
     char path[512];
-    const char *given = getenv("LSFGVK_CONFIG");
+    const char *given = getenv("LSFGVK_CONFIG");  /* LSFG-VK 2 */
+    if (!given) given = getenv("LSFG_CONFIG");  /* LSFG-VK 1 */
     if (!given) {
         const char *home = getenv("HOME");
         if (!home) return false;
@@ -152,7 +153,7 @@ static void follow_lsfg_config(SDL_Renderer *renderer, unsigned int frame) {
     static GetRenderVSyncFunction get_vsync = NULL;
     static struct timespec seen;
     static int frames_to_restore = 0, vsync = 0;
-    if (!getenv("LSFGVK_PROFILE")) return;
+    if (!getenv("LSFGVK_PROFILE") && !getenv("LSFG_PROCESS")) return;  /* LSFG-VK 2, 1 */
     if (!set_vsync) set_vsync = (SetRenderVSyncFunction)dlsym(RTLD_NEXT, "SDL_SetRenderVSync");
     if (!get_vsync) get_vsync = (GetRenderVSyncFunction)dlsym(RTLD_NEXT, "SDL_GetRenderVSync");
     if (!set_vsync || !get_vsync) return;

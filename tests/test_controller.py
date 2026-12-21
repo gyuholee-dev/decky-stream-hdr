@@ -9,6 +9,7 @@ from streamhdr import gamescope, look, options, wrapper
 from streamhdr.controller import SETTLE_CLEAN_SECONDS, SETTLE_UNSURE_SECONDS, Controller
 from streamhdr.settings import Settings
 
+from . import lsfg_env
 from .test_wrapper import ELF_V1, WrapperTestCase
 
 
@@ -44,6 +45,7 @@ class YoungSteamTests(WrapperTestCase):
     def test_a_change_right_after_steam_starts_does_not_install_the_wrapper(self):
         controller = Controller(self.paths, Settings(os.path.join(self.tmp, "settings.json")), gamescope_api=FakeGamescope())
         controller.steam_wait = lambda: 20.0
+        lsfg_env.build(self.paths, "v2")
         controller.set_option("lsfg_enabled", True)
         self.assertFalse(wrapper.is_wrapper(self.paths.client))
         self.assertTrue(os.path.isfile(self.paths.lsfg_flag))
@@ -52,6 +54,59 @@ class YoungSteamTests(WrapperTestCase):
         controller.maintain()
         self.assertTrue(wrapper.is_wrapper(self.paths.client))
         self.assertEqual(controller.status()["plugin"], "ready")
+
+
+class FrameGenerationTests(WrapperTestCase):
+    """Frame generation stays off while it is not known to work, whatever the switch says."""
+
+    def make(self):
+        controller = Controller(self.paths, Settings(os.path.join(self.tmp, "settings.json")), gamescope_api=FakeGamescope())
+        controller.start()
+        return controller
+
+    def test_unavailable_means_off_with_the_reason(self):
+        controller = self.make()
+        status = controller.set_option("lsfg_enabled", True)
+        self.assertEqual((status["lsfg_enabled"], status["lsfg_available"], status["lsfg_state"]), (True, False, "lsfg_missing"))
+        self.assertFalse(os.path.exists(self.paths.lsfg_flag))
+
+    def test_the_wrong_branch_keeps_it_off_and_the_right_one_turns_it_on(self):
+        lsfg_env.build(self.paths, "v2", branch="beta")
+        controller = self.make()
+        status = controller.set_option("lsfg_enabled", True)
+        self.assertEqual(status["lsfg_state"], "ls_branch")
+        self.assertFalse(os.path.exists(self.paths.lsfg_flag))
+        lsfg_env.build(self.paths, "v2")  # the user switched to the lsfg-vk branch
+        status = controller.panel_status()
+        self.assertEqual((status["lsfg_available"], status["lsfg_state"]), (True, "ready"))
+        self.assertTrue(os.path.isfile(self.paths.lsfg_flag))
+        self.assertTrue(self.read(self.paths.lsfg_flag).startswith(b"v2\n"))
+
+    def test_files_that_change_turn_it_off_at_once(self):
+        lsfg_env.build(self.paths, "v2")
+        controller = self.make()
+        controller.set_option("lsfg_enabled", True)
+        self.assertTrue(os.path.isfile(self.paths.lsfg_flag))
+        lsfg_env.build(self.paths, "v2", flags="1026")  # Lossless Scaling starts an update
+        controller.maintain()
+        self.assertFalse(os.path.exists(self.paths.lsfg_flag))
+        self.assertEqual(controller.status()["lsfg_state"], "ls_updating")
+
+    def test_the_switch_keeps_its_value_while_unavailable(self):
+        controller = self.make()
+        controller.set_option("lsfg_enabled", True)
+        lsfg_env.build(self.paths, "v2")
+        controller.panel_status()
+        self.assertTrue(os.path.isfile(self.paths.lsfg_flag))
+
+    def test_it_is_not_looked_at_during_a_stream(self):
+        lsfg_env.build(self.paths, "v2")
+        controller = self.make()
+        controller.set_option("lsfg_enabled", True)
+        controller.streaming = True
+        lsfg_env.build(self.paths, "v2", branch="beta")
+        controller.refresh_lsfg()
+        self.assertEqual(controller.status()["lsfg_state"], "ready")
 
 
 class DemoTests(WrapperTestCase):

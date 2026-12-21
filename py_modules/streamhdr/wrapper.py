@@ -173,16 +173,24 @@ def set_enabled(paths: Paths, enabled: bool) -> None:
     _set_flag(paths, paths.flag, enabled)
 
 
-def set_lsfg(paths: Paths, enabled: bool) -> None:
-    _set_flag(paths, paths.lsfg_flag, enabled)
+def set_lsfg(paths: Paths, enabled: bool, kind: str = "", stamp: Tuple[str, ...] = ()) -> None:
+    """The flag exists while frame generation is wanted and known to work; the wrapper reads from it which
+    version of LSFG-VK to prepare and which files must be unchanged (see lsfg.check)."""
+    _set_flag(paths, paths.lsfg_flag, enabled, "\n".join((kind,) + tuple(stamp)) + "\n" if kind else "1\n")
 
 
-def _set_flag(paths: Paths, flag: str, enabled: bool) -> None:
+def _set_flag(paths: Paths, flag: str, enabled: bool, content: str = "1\n") -> None:
     if enabled:
+        try:
+            with open(flag, "r", encoding="utf-8") as handle:
+                if handle.read() == content:
+                    return  # nothing to change; a write would only wake the watchers
+        except OSError:
+            pass
         owner = _owner_of(os.path.dirname(paths.client)) if os.path.isdir(os.path.dirname(paths.client)) else None
         _ensure_dir(paths.data_dir, owner)
         with open(flag, "w", encoding="utf-8") as handle:
-            handle.write("1\n")
+            handle.write(content)
         _chown(flag, owner)
     elif os.path.exists(flag):
         os.remove(flag)

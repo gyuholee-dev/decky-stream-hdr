@@ -7,6 +7,8 @@ import unittest
 from streamhdr import lsfg, wrapper
 from streamhdr.paths import Paths
 
+from . import lsfg_env
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ELF_V1 = b"\x7fELF-original-v1"
 ELF_V2 = b"\x7fELF-steam-update-v2"
@@ -40,74 +42,112 @@ class WrapperTestCase(unittest.TestCase):
             return handle.read()
 
 
-CONFIG = 'version = 2\n\n[global]\nallow_fp16 = true\n\n[[profile]]\nname = "A game"\nactive_in = ["1234"]\nmultiplier = 4\n'
+CONFIG = lsfg_env.V2_CONFIG
 
 
 class FrameGenerationTests(WrapperTestCase):
     """The switch that hands the stream to LSFG-VK."""
 
-    def run_client(self, config=True):
+    def run_client(self, kind=None, config=True, before=None):
+        """Starts a stand-in for the original client; `kind` is the version of LSFG-VK the flag was written for.
+        `before` runs after the flag was written and before the client starts."""
         wrapper.install(self.paths)
-        if config:
-            self.write_config()
-            lsfg.ensure_profile(self.paths)
+        if kind and config:
+            lsfg_env.build(self.paths, kind)
+            if kind == "v2":
+                lsfg.ensure_profile(self.paths)
+            result = lsfg.check(self.paths)
+            wrapper.set_lsfg(self.paths, True, result.kind, result.stamp)
+        if before:
+            before()
         with open(self.paths.real, "w") as handle:
-            handle.write('#!/bin/sh\necho "PROFILE=$LSFGVK_PROFILE NOHDR=$STREAMHDR_NO_HDR PRELOAD=$LD_PRELOAD"\n')
+            handle.write('#!/bin/sh\necho "V2=$LSFGVK_PROFILE V1=$LSFG_PROCESS NOHDR=$STREAMHDR_NO_HDR PRELOAD=$LD_PRELOAD"\n')
         os.chmod(self.paths.real, 0o755)
         env = dict(os.environ)
-        for name in ("LD_PRELOAD", "LSFGVK_PROFILE", "STREAMHDR_NO_HDR"):
+        for name in ("LD_PRELOAD", "LSFGVK_PROFILE", "LSFG_PROCESS", "STREAMHDR_NO_HDR"):
             env.pop(name, None)
         env["HOME"] = os.path.dirname(os.path.dirname(os.path.dirname(self.paths.lsfg_config)))
         result = subprocess.run([self.paths.client], capture_output=True, text=True, env=env)
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         return result.stdout.strip()
 
-    def write_config(self, text=CONFIG):
-        os.makedirs(os.path.dirname(self.paths.lsfg_config), exist_ok=True)
-        os.makedirs(os.path.dirname(self.paths.lsfg_manifests[0]), exist_ok=True)
-        open(self.paths.lsfg_manifests[0], "w").close()
-        with open(self.paths.lsfg_config, "w") as handle:
-            handle.write(text)
-
     def read_config(self):
         with open(self.paths.lsfg_config) as handle:
             return handle.read()
 
+    def preload(self, hdr=True):
+        return "NOHDR=%s PRELOAD=%s" % ("" if hdr else "1", self.paths.shim)
+
     def test_off_leaves_the_layer_alone(self):
         wrapper.set_enabled(self.paths, True)
-        self.assertEqual(self.run_client(), "PROFILE= NOHDR= PRELOAD=%s" % self.paths.shim)
+        self.assertEqual(self.run_client(), "V2= V1= " + self.preload())
 
-    def test_on_names_the_plugin_profile(self):
+    def test_version_2_names_the_plugin_profile(self):
         wrapper.install(self.paths)
         wrapper.set_enabled(self.paths, True)
-        wrapper.set_lsfg(self.paths, True)
-        self.assertEqual(self.run_client(), "PROFILE=StreamHDR NOHDR= PRELOAD=%s" % self.paths.shim)
+        self.assertEqual(self.run_client("v2"), "V2=StreamHDR V1= " + self.preload())
 
-    def test_no_profile_changes_nothing(self):
+    def test_version_1_names_the_selected_profile(self):
         wrapper.install(self.paths)
-        wrapper.set_lsfg(self.paths, True)
-        self.assertEqual(self.run_client(config=False), "PROFILE= NOHDR=1 PRELOAD=%s" % self.paths.shim)
+        wrapper.set_enabled(self.paths, True)
+        self.assertEqual(self.run_client("v1"), "V2= V1=decky-lsfg-vk " + self.preload())
 
-    def test_available_needs_version_2(self):
-        self.assertFalse(lsfg.available(self.paths))
-        self.write_config('version = 1\n[global]\ncurrent_profile = "X2"\n')
-        self.assertFalse(lsfg.available(self.paths))
-        lsfg.ensure_profile(self.paths)
-        self.assertNotIn("StreamHDR", self.read_config())
-        self.write_config()
-        self.assertTrue(lsfg.available(self.paths))
+    def test_files_that_changed_since_the_check_keep_the_stream_without_it(self):
+        def update_lossless_scaling():
+            with open(os.path.join(self.paths.ls_dir, "lsfg-vk.dll"), "w") as handle:
+                handle.write("the dll after an update")
 
-    def test_only_the_plugin_profile_is_added_and_settings_are_kept(self):
-        self.write_config()
+        wrapper.set_enabled(self.paths, True)
+        self.assertEqual(self.run_client("v2", before=update_lossless_scaling), "V2= V1= " + self.preload())
+
+    def test_a_removed_file_keeps_the_stream_without_it(self):
+        wrapper.set_enabled(self.paths, True)
+        before = lambda: os.remove(os.path.join(self.paths.ls_dir, "Lossless.dll"))
+        self.assertEqual(self.run_client("v1", before=before), "V2= V1= " + self.preload())
+
+    def test_a_flag_without_a_version_does_nothing(self):
+        wrapper.set_enabled(self.paths, True)
+        before = lambda: wrapper.set_lsfg(self.paths, True)  # the plain flag of an older plugin
+        self.assertEqual(self.run_client("v2", before=before), "V2= V1= " + self.preload())
+
+    def test_version_2_needs_the_plugin_profile(self):
+        wrapper.set_enabled(self.paths, True)
+        self.assertEqual(self.run_client("v2", before=lambda: lsfg.remove_profile(self.paths)), "V2= V1= " + self.preload())
+
+    def test_the_flag_holds_what_was_checked(self):
+        wrapper.set_lsfg(self.paths, True, "v1", ("/a/b c|5|7", "/d|1|2"))
+        self.assertEqual(self.read(self.paths.lsfg_flag).decode(), "v1\n/a/b c|5|7\n/d|1|2\n")
+        wrapper.set_lsfg(self.paths, False)
+        self.assertFalse(os.path.exists(self.paths.lsfg_flag))
+
+    def test_a_flag_that_is_already_right_is_not_written_again(self):
+        wrapper.set_lsfg(self.paths, True, "v2", ("/a|1|2",))
+        os.utime(self.paths.lsfg_flag, (1000, 1000))
+        wrapper.set_lsfg(self.paths, True, "v2", ("/a|1|2",))
+        self.assertEqual(int(os.stat(self.paths.lsfg_flag).st_mtime), 1000)
+        wrapper.set_lsfg(self.paths, True, "v2", ("/a|1|3",))
+        self.assertNotEqual(int(os.stat(self.paths.lsfg_flag).st_mtime), 1000)
+
+    def test_the_plugin_profile_is_only_added_and_settings_are_kept(self):
+        lsfg_env.build(self.paths, "v2")
         lsfg.ensure_profile(self.paths)
         self.assertTrue(self.read_config().startswith(CONFIG))
         self.assertIn('name = "StreamHDR"\nactive_in = ["999999999"]', self.read_config())
         changed = self.read_config().replace("multiplier = 2", "multiplier = 3")
-        self.write_config(changed)
+        lsfg_env.build(self.paths, "v2", config=changed)
         lsfg.ensure_profile(self.paths)
         self.assertEqual(self.read_config(), changed)
         lsfg.remove_profile(self.paths)
         self.assertEqual(self.read_config(), CONFIG)
+
+    def test_the_profile_is_only_made_for_version_2(self):
+        self.assertFalse(lsfg.available(self.paths))
+        lsfg_env.build(self.paths, "v1")
+        self.assertFalse(lsfg.available(self.paths))
+        lsfg.ensure_profile(self.paths)
+        self.assertNotIn("StreamHDR", self.read_config())
+        lsfg_env.build(self.paths, "v2")
+        self.assertTrue(lsfg.available(self.paths))
 
 
 class InstallTests(WrapperTestCase):
@@ -309,7 +349,7 @@ class WrapperScriptTests(WrapperTestCase):
 
     def test_an_older_wrapper_is_still_recognised_and_updated(self):
         wrapper.install(self.paths)
-        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v6", "streamhdr-wrapper v1")
+        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v7", "streamhdr-wrapper v1")
         with open(self.paths.client, "w") as handle:
             handle.write(old)
         self.assertTrue(wrapper.is_wrapper(self.paths.client))

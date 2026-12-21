@@ -66,6 +66,8 @@ class Controller:
         self._restores: Deque[float] = deque()  # when Steam put the original back after we had wrapped it
         self._gave_up = False
         self._clean = False  # the original client was in place when the current Steam started
+        self.lsfg_checker = lsfg.Checker()
+        self._lsfg = lsfg.Check("lsfg_missing")  # whether frame generation can work (see lsfg.check)
 
     # -- lifecycle -------------------------------------------------------
 
@@ -84,9 +86,9 @@ class Controller:
     def _prepare(self) -> None:
         """Everything the wrapper will need once it is in."""
         self.apply_paper_white()
-        self.ensure_lsfg_profile()
+        self.refresh_lsfg()
         wrapper.set_enabled(self.paths, bool(self.settings.get("hdr_enabled")))
-        wrapper.set_lsfg(self.paths, bool(self.settings.get("lsfg_enabled")))
+        self._write_lsfg_flag()
         self._clean = wrapper.is_elf(self.paths.client)
 
     def _restore_client(self) -> None:
@@ -200,7 +202,7 @@ class Controller:
             self.apply_hdr(self.settings.get(name))
         elif name == "lsfg_enabled":
             self._retry_wrapper()
-            self.ensure_lsfg_profile()
+            self.refresh_lsfg()
             self.apply_hdr(self.settings.get("hdr_enabled"))
         elif name == "paper_white":
             self.apply_paper_white()
@@ -224,14 +226,14 @@ class Controller:
             if not wrapper.is_wrapper(self.paths.client) and self.steam_wait() > 0:
                 # Steam has only just started: record the choice and leave the install to the pending check.
                 wrapper.set_enabled(self.paths, enabled)
-                wrapper.set_lsfg(self.paths, bool(self.settings.get("lsfg_enabled")))
+                self._write_lsfg_flag()
                 return
             result = wrapper.install(self.paths)
             self._wrapped_before = True
             if result != "ok":
                 self.log.info("Streaming client wrapper %s", result)
             wrapper.set_enabled(self.paths, enabled)
-            wrapper.set_lsfg(self.paths, bool(self.settings.get("lsfg_enabled")))
+            self._write_lsfg_flag()
         except wrapper.WrapperError as exc:
             self.error = exc.info()
             self.log.error("Wrapper problem: %s", exc)
@@ -253,6 +255,33 @@ class Controller:
             self.log.error("Could not save the paper white: %s", exc)
 
     # -- frame generation --------------------------------------------------
+
+    def refresh_lsfg(self) -> None:
+        """Looks again at whether frame generation can work and puts the flag in line. Not while a stream is
+        running: the check can run a short Vulkan program, and the files are in use."""
+        if self.streaming or self.safe:
+            return
+        self.ensure_lsfg_profile()
+        result = self.lsfg_checker.check(self.paths)
+        with self._lock:
+            changed = result != self._lsfg
+            self._lsfg = result
+        if changed:
+            self.log.info("Frame generation: %s%s", result.reason, " (%s)" % result.kind if result.kind else "")
+            self._write_lsfg_flag()
+            self._changed()
+
+    def _lsfg_wanted(self) -> bool:
+        """Switched on, and known to work: otherwise it stays off whatever the switch says."""
+        return bool(self.settings.get("lsfg_enabled")) and self._lsfg.reason == lsfg.READY
+
+    def _write_lsfg_flag(self) -> None:
+        if self.safe or not os.path.isdir(os.path.dirname(self.paths.client)):
+            return
+        try:
+            wrapper.set_lsfg(self.paths, self._lsfg_wanted(), self._lsfg.kind, self._lsfg.stamp)
+        except OSError as exc:
+            self.log.error("Could not write the frame generation flag: %s", exc)
 
     def ensure_lsfg_profile(self) -> None:
         """Puts the plugin's profile in LSFG-VK's list, where its settings are changed."""
@@ -282,7 +311,9 @@ class Controller:
 
     def on_stream_launched(self) -> None:
         """The streaming client was just started: if it runs without the plugin, say so at once (the panel, and
-        its toast, would otherwise only learn of it when the panel is opened)."""
+        its toast, would otherwise only learn of it when the panel is opened). The files frame generation relies on
+        are looked at again, so that the next stream knows if they changed during this one's start."""
+        self.refresh_lsfg()
         with self._lock:
             was_missed = self.missed_stream
             self.check_missed_stream()
@@ -291,6 +322,7 @@ class Controller:
 
     def panel_status(self) -> Dict[str, Any]:
         """The status for a panel that has just been opened."""
+        self.refresh_lsfg()
         self.check_missed_stream()
         return self.status()
 
@@ -302,7 +334,8 @@ class Controller:
         """Called when the files the wrapper relies on changed and stayed quiet: Steam may have restored its
         own client. Puts the wrapper back, unless Steam keeps undoing it."""
         enabled = self.settings.get("hdr_enabled")
-        if not self.safe and not self._gave_up and self.steam_running() and wrapper.needs_attention(self.paths, enabled, bool(self.settings.get("lsfg_enabled"))):
+        self.refresh_lsfg()
+        if not self.safe and not self._gave_up and self.steam_running() and wrapper.needs_attention(self.paths, enabled, self._lsfg_wanted()):
             if self._steam_restored_original() and self._too_many_restores():
                 self._give_up()
             else:
@@ -535,7 +568,8 @@ class Controller:
             "hdr_active": hdr_active,
             "lsfg_enabled": bool(self.settings.get("lsfg_enabled")),
             "upscale_enabled": bool(self.settings.get("upscale_enabled")),
-            "lsfg_available": lsfg.available(self.paths),
+            "lsfg_available": self._lsfg.reason == lsfg.READY,
+            "lsfg_state": self._lsfg.reason,
             "saturation": self.settings.get("saturation"),
             "contrast": self.settings.get("contrast"),
             "gamma": self.settings.get("gamma"),

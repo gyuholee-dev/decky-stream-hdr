@@ -15,6 +15,7 @@ export interface PreviewStatus {
   lsfg_enabled: boolean;
   upscale_enabled: boolean;
   lsfg_available: boolean;
+  lsfg_state: string;
   saturation: number;
   paper_white: number;
   contrast: number;
@@ -51,6 +52,7 @@ const state: PreviewStatus = {
   pending: false,
   missed_stream: false,
   lsfg_available: true,
+  lsfg_state: "ready",
   streaming: false,
   wrapper: {
     client_found: true,

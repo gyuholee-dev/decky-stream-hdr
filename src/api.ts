@@ -31,7 +31,8 @@ export interface Status {
   hdr_active: boolean;
   lsfg_enabled: boolean;
   upscale_enabled: boolean;
-  lsfg_available: boolean; // LSFG-VK is installed
+  lsfg_available: boolean; // frame generation is known to work
+  lsfg_state: string; // "ready", or why not (see py_modules/streamhdr/lsfg.py)
   saturation: number;
   paper_white: number;
   contrast: number;
