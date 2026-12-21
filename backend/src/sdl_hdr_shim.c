@@ -153,7 +153,7 @@ static void follow_lsfg_config(SDL_Renderer *renderer, unsigned int frame) {
     static GetRenderVSyncFunction get_vsync = NULL;
     static struct timespec seen;
     static int frames_to_restore = 0, vsync = 0;
-    if (!getenv("LSFGVK_PROFILE") && !getenv("LSFG_PROCESS")) return;  /* LSFG-VK 2, 1 */
+    if (!getenv("STREAMHDR_LSFG")) return;  /* set by the wrapper when frame generation is on */
     if (!set_vsync) set_vsync = (SetRenderVSyncFunction)dlsym(RTLD_NEXT, "SDL_SetRenderVSync");
     if (!get_vsync) get_vsync = (GetRenderVSyncFunction)dlsym(RTLD_NEXT, "SDL_GetRenderVSync");
     if (!set_vsync || !get_vsync) return;

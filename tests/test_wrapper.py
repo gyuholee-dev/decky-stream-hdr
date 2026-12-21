@@ -48,49 +48,66 @@ CONFIG = lsfg_env.V2_CONFIG
 class FrameGenerationTests(WrapperTestCase):
     """The switch that hands the stream to LSFG-VK."""
 
-    def run_client(self, kind=None, config=True, before=None):
+    def run_client(self, kind=None, before=None, args=()):
         """Starts a stand-in for the original client; `kind` is the version of LSFG-VK the flag was written for.
         `before` runs after the flag was written and before the client starts."""
         wrapper.install(self.paths)
-        if kind and config:
+        if kind:
             lsfg_env.build(self.paths, kind)
-            if kind == "v2":
-                lsfg.ensure_profile(self.paths)
             result = lsfg.check(self.paths)
             wrapper.set_lsfg(self.paths, True, result.kind, result.stamp)
         if before:
             before()
         with open(self.paths.real, "w") as handle:
-            handle.write('#!/bin/sh\necho "V2=$LSFGVK_PROFILE V1=$LSFG_PROCESS NOHDR=$STREAMHDR_NO_HDR PRELOAD=$LD_PRELOAD"\n')
+            handle.write(
+                '#!/bin/sh\necho "OFF=$DISABLE_LSFGVK V1=$LSFG_PROCESS ON=$STREAMHDR_LSFG PROFILE=$LSFGVK_PROFILE NOHDR=$STREAMHDR_NO_HDR PRELOAD=$LD_PRELOAD"\n'
+            )
         os.chmod(self.paths.real, 0o755)
         env = dict(os.environ)
-        for name in ("LD_PRELOAD", "LSFGVK_PROFILE", "LSFG_PROCESS", "STREAMHDR_NO_HDR"):
+        for name in ("LD_PRELOAD", "LSFGVK_PROFILE", "LSFG_PROCESS", "STREAMHDR_NO_HDR", "STREAMHDR_LSFG", "DISABLE_LSFGVK"):
             env.pop(name, None)
         env["HOME"] = os.path.dirname(os.path.dirname(os.path.dirname(self.paths.lsfg_config)))
-        result = subprocess.run([self.paths.client], capture_output=True, text=True, env=env)
+        result = subprocess.run([self.paths.client, *args], capture_output=True, text=True, env=env)
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         return result.stdout.strip()
-
-    def read_config(self):
-        with open(self.paths.lsfg_config) as handle:
-            return handle.read()
 
     def preload(self, hdr=True):
         return "NOHDR=%s PRELOAD=%s" % ("" if hdr else "1", self.paths.shim)
 
-    def test_off_leaves_the_layer_alone(self):
-        wrapper.set_enabled(self.paths, True)
-        self.assertEqual(self.run_client(), "V2= V1= " + self.preload())
+    def off(self):
+        return "OFF=1 V1= ON= PROFILE= " + self.preload()
 
-    def test_version_2_names_the_plugin_profile(self):
-        wrapper.install(self.paths)
+    def test_off_switches_the_layer_off(self):
         wrapper.set_enabled(self.paths, True)
-        self.assertEqual(self.run_client("v2"), "V2=StreamHDR V1= " + self.preload())
+        self.assertEqual(self.run_client(), self.off())
+
+    def test_version_2_hands_over_the_profile_of_the_streamed_game(self):
+        wrapper.set_enabled(self.paths, True)
+        args = ("--gameid", "1234", "--appid", "1234", "--server", "x")
+        self.assertEqual(self.run_client("v2", args=args), "OFF= V1= ON=1 PROFILE=A game " + self.preload())
+
+    def test_version_2_without_a_profile_for_the_game_stays_off(self):
+        wrapper.set_enabled(self.paths, True)
+        self.assertEqual(self.run_client("v2", args=("--appid", "999")), self.off())
+        self.assertEqual(self.run_client("v2", args=("--server", "x")), self.off())
+
+    def test_version_2_finds_the_game_among_several_profiles(self):
+        config = lsfg_env.V2_CONFIG + '\n[[profile]]\nname = "Other"\nactive_in = [ "55", "66" ]\nmultiplier = 3\n\n[[profile]]\nname = "Last"\nactive_in = ["77"]\n'
+        wrapper.set_enabled(self.paths, True)
+        write = lambda: open(self.paths.lsfg_config, "w").write(config)
+        for appid, name in (("66", "Other"), ("77", "Last"), ("1234", "A game"), ("6", "")):
+            expected = "OFF= V1= ON=1 PROFILE=%s " % name + self.preload() if name else self.off()
+            self.assertEqual(self.run_client("v2", before=write, args=("--appid", appid)), expected, appid)
 
     def test_version_1_names_the_selected_profile(self):
         wrapper.install(self.paths)
         wrapper.set_enabled(self.paths, True)
-        self.assertEqual(self.run_client("v1"), "V2= V1=decky-lsfg-vk " + self.preload())
+        self.assertEqual(self.run_client("v1"), "OFF= V1=decky-lsfg-vk ON=1 PROFILE= " + self.preload())
+
+    def test_version_1_without_a_selected_profile_stays_off(self):
+        wrapper.set_enabled(self.paths, True)
+        before = lambda: open(self.paths.lsfg_config, "w").write("version = 1\n[global]\n")
+        self.assertEqual(self.run_client("v1", before=before), self.off())
 
     def test_files_that_changed_since_the_check_keep_the_stream_without_it(self):
         def update_lossless_scaling():
@@ -98,21 +115,17 @@ class FrameGenerationTests(WrapperTestCase):
                 handle.write("the dll after an update")
 
         wrapper.set_enabled(self.paths, True)
-        self.assertEqual(self.run_client("v2", before=update_lossless_scaling), "V2= V1= " + self.preload())
+        self.assertEqual(self.run_client("v2", before=update_lossless_scaling), self.off())
 
     def test_a_removed_file_keeps_the_stream_without_it(self):
         wrapper.set_enabled(self.paths, True)
         before = lambda: os.remove(os.path.join(self.paths.ls_dir, "Lossless.dll"))
-        self.assertEqual(self.run_client("v1", before=before), "V2= V1= " + self.preload())
+        self.assertEqual(self.run_client("v1", before=before), self.off())
 
     def test_a_flag_without_a_version_does_nothing(self):
         wrapper.set_enabled(self.paths, True)
         before = lambda: wrapper.set_lsfg(self.paths, True)  # the plain flag of an older plugin
-        self.assertEqual(self.run_client("v2", before=before), "V2= V1= " + self.preload())
-
-    def test_version_2_needs_the_plugin_profile(self):
-        wrapper.set_enabled(self.paths, True)
-        self.assertEqual(self.run_client("v2", before=lambda: lsfg.remove_profile(self.paths)), "V2= V1= " + self.preload())
+        self.assertEqual(self.run_client("v2", before=before), self.off())
 
     def test_the_flag_holds_what_was_checked(self):
         wrapper.set_lsfg(self.paths, True, "v1", ("/a/b c|5|7", "/d|1|2"))
@@ -128,26 +141,12 @@ class FrameGenerationTests(WrapperTestCase):
         wrapper.set_lsfg(self.paths, True, "v2", ("/a|1|3",))
         self.assertNotEqual(int(os.stat(self.paths.lsfg_flag).st_mtime), 1000)
 
-    def test_the_plugin_profile_is_only_added_and_settings_are_kept(self):
+    def test_the_plugin_leaves_the_configuration_alone(self):
         lsfg_env.build(self.paths, "v2")
-        lsfg.ensure_profile(self.paths)
-        self.assertTrue(self.read_config().startswith(CONFIG))
-        self.assertIn('name = "StreamHDR"\nactive_in = ["999999999"]', self.read_config())
-        changed = self.read_config().replace("multiplier = 2", "multiplier = 3")
-        lsfg_env.build(self.paths, "v2", config=changed)
-        lsfg.ensure_profile(self.paths)
-        self.assertEqual(self.read_config(), changed)
-        lsfg.remove_profile(self.paths)
-        self.assertEqual(self.read_config(), CONFIG)
-
-    def test_the_profile_is_only_made_for_version_2(self):
-        self.assertFalse(lsfg.available(self.paths))
-        lsfg_env.build(self.paths, "v1")
-        self.assertFalse(lsfg.available(self.paths))
-        lsfg.ensure_profile(self.paths)
-        self.assertNotIn("StreamHDR", self.read_config())
-        lsfg_env.build(self.paths, "v2")
-        self.assertTrue(lsfg.available(self.paths))
+        before = self.read(self.paths.lsfg_config)
+        lsfg.check(self.paths)
+        self.assertEqual(self.read(self.paths.lsfg_config), before)
+        self.assertFalse(hasattr(lsfg, "ensure_profile"))
 
 
 class InstallTests(WrapperTestCase):
@@ -349,7 +348,7 @@ class WrapperScriptTests(WrapperTestCase):
 
     def test_an_older_wrapper_is_still_recognised_and_updated(self):
         wrapper.install(self.paths)
-        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v7", "streamhdr-wrapper v1")
+        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v8", "streamhdr-wrapper v1")
         with open(self.paths.client, "w") as handle:
             handle.write(old)
         self.assertTrue(wrapper.is_wrapper(self.paths.client))
