@@ -14,6 +14,8 @@ export const en = {
   upscaleToggleLabel: "FSR Upscaling",
   upscaleToggleDescription:
     "Applies the resolution limit, scaling mode and scaling filter to your stream. For the recommended settings, see Plugin Info.",
+  freezeToggleLabel: "Freeze Stream in Menus",
+  freezeToggleDescription: "Pauses the streaming client while the Steam menu or the Quick Access Menu is open.",
   lsfgToggleLabel: "Frame Generation",
   lsfgToggleDescription:
     "Smooths out your stream with LSFG-VK frame generation. For best results, turn off frame generation on the host.",

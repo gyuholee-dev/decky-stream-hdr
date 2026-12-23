@@ -15,6 +15,7 @@ import { FieldContext, OptionSlider, OptionToggle } from "./option-fields";
 import { OverlayHotkey } from "./overlay-hotkey-field";
 import { watchMissedStream } from "./missed-toast";
 import { watchReady } from "./ready-toast";
+import { watchSideMenu } from "./side-menu";
 import { watchSafeMode } from "./safe-toast";
 import { refresh, useStatus } from "./status";
 import { ErrorInfo, errorText, strings } from "./strings";
@@ -201,6 +202,7 @@ function Panel() {
           description={status.lsfg_available || view.demo ? strings.lsfgToggleDescription : lsfgReason(strings, status.lsfg_state)}
           unavailable={!status.lsfg_available && !view.demo}
         />
+        <OptionToggle {...field} name="freeze_enabled" label={strings.freezeToggleLabel} description={strings.freezeToggleDescription} />
         <OverlayHotkey locked={view.lockAll || view.lockStreamFrozen} />
         <ColorAdjustment field={field} locked={view.lockAll} />
         <AnalysisTools status={status} view={view} />
@@ -269,6 +271,7 @@ export default definePlugin(() => {
   const stopWatchingSafeMode = watchSafeMode();
   const stopWatchingMissedStream = watchMissedStream();
   const stopWatchingReady = watchReady();
+  const stopWatchingSideMenu = watchSideMenu();
 
   return {
     name: strings.pluginName,
@@ -280,6 +283,7 @@ export default definePlugin(() => {
       stopWatchingSafeMode();
       stopWatchingMissedStream();
       stopWatchingReady();
+      stopWatchingSideMenu();
     },
   };
 });

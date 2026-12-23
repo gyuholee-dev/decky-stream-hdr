@@ -97,6 +97,7 @@ class Plugin:
 
     async def _unload(self):
         decky.logger.info("StreamHDR backend unloading")
+        self.controller.release_freeze()  # first: Decky may kill the process before the rest is done
         if self.watcher:
             self.watcher.stop()
             self.watcher = None
@@ -115,6 +116,10 @@ class Plugin:
     async def set_option(self, name: str, value):
         # One thread, in the order the requests arrived: a slider held down sends many, and the last one must win.
         return await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_option, name, value)
+
+    async def set_menu_open(self, open: bool):
+        # In the order the reports arrived, like the options.
+        await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_menu_open, open)
 
     async def set_game_profile(self, enabled: bool):
         return await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_game_profile, enabled)

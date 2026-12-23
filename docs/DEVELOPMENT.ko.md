@@ -71,6 +71,7 @@ Node.js, yarn(1.x), Python 3이 필요하고, 주입 라이브러리를 빌드�
     - **적용:** 스트리밍이 시작될 때 그 게임의 프로필이 있으면 프로필의 값을 읽고 쓰며, 끝나면 Global 값을 다시 사용합니다. `paper_white` 파일에는 항상 Global 값을 씁니다. 주입 라이브러리는 이 값을 렌더러를 만들 때 읽으므로, 게임의 Content Brightness는 LUT의 게인(`게임 값 ÷ 스트림이 시작될 때의 Global 값`)으로 적용합니다.
     - **초기화:** 프로필을 사용 중이면 Reset All Settings는 그 게임의 프로필만 기본값으로 되돌립니다. 그 외에는 Global 설정만 되돌리고 게임 프로필은 남깁니다.
     - **슬라이더:** Steam의 슬라이더는 마지막으로 알린 값을 다시 알리지 않습니다. 스위치나 초기화처럼 슬라이더 조작이 아닌 방법으로 값이 바뀌면 입력이 무시되므로 슬라이더를 새로 만듭니다(`option-fields.tsx`).
+17. **메뉴에서 스트리밍 얼리기:** 켜져 있으면 Steam 메뉴나 퀵 메뉴가 열려 있는 동안 스트리밍 중인 게임의 `streaming_client`(`--appid`가 일치하는 프로세스)를 `SIGSTOP`으로 멈추고, 닫히면 `SIGCONT`로 다시 실행합니다. 메뉴의 상태는 Steam UI의 `MenuStore.m_eOpenSideMenu`를 관찰하므로 Steam 업데이트로 동작하지 않게 될 수 있습니다. Input Extender도 같은 프로세스를 멈추므로 `/run/user/<uid>/`의 `stream-freeze`(이 플러그인, 내용은 PID)와 `hix-freeze`(Input Extender, 읽기만 함)를 `stream-freeze.lock`의 `flock`을 건 상태에서 다루며, 상대가 멈추고 있으면 `SIGCONT`를 보내지 않습니다.
 
 ## 옵션
 

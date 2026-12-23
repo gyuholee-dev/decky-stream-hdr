@@ -6,6 +6,8 @@ import type { LocaleStrings } from "./types";
 export const zhTW: LocaleStrings = {
   hdrToggleDescription: "透過 Steam 串流時，編碼與算繪都使用 HDR。主機與用戶端的建議設定請參閱 Info。",
   upscaleToggleDescription: "讓解析度限制、縮放模式與縮放濾鏡套用到串流畫面。建議設定請參閱 Info。",
+  freezeToggleLabel: "選單開啟時凍結串流",
+  freezeToggleDescription: "在 Steam 選單或快速存取選單開啟期間暫停串流用戶端。",
   lsfgToggleDescription: "以 LSFG-VK 畫格生成讓串流畫面更流暢。建議關閉主機端的畫格生成。",
   lsfgUnavailableDescription: "目前無法使用畫格生成",
   lsfgReasonLsfgMissing: "若要在串流時使用畫格生成，需要安裝 Decky LSFG-VK 0.15",

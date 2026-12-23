@@ -7,6 +7,8 @@ export const ko: LocaleStrings = {
   hdrToggleDescription: "Steam 스트리밍 시 인코딩 및 렌더링에 HDR을 적용합니다. 호스트 및 클라이언트 권장 설정은 Info를 확인하세요.",
   upscaleToggleLabel: "FSR Upscaling",
   upscaleToggleDescription: "스트리밍에 해상도 제한과 비율 모드 및 스케일링 필터를 적용합니다. 권장 설정은 Info를 확인하세요.",
+  freezeToggleLabel: "메뉴에서 스트리밍 얼리기",
+  freezeToggleDescription: "Steam 메뉴나 퀵 메뉴가 열려 있는 동안 스트리밍 클라이언트를 멈춥니다.",
   lsfgToggleLabel: "Frame Generation",
   lsfgToggleDescription: "LSFG-VK를 통해 스트리밍에 프레임 생성을 적용합니다. 호스트의 프레임 생성은 끄는 것을 권장합니다.",
   lsfgUnavailableDescription: "지금은 프레임 생성을 사용할 수 없습니다",

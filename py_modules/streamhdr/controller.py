@@ -11,6 +11,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional
 
 from . import clientconfig, gamescope, look, lsfg, options, paperwhite, streaminfo, wrapper
 from .errors import info_for
+from .freeze import Freezer
 from .paths import Paths
 from .settings import Settings
 
@@ -61,6 +62,9 @@ class Controller:
         self._listeners: List[Callable[[Dict[str, Any]], None]] = []
         self._look_applied = False  # True while the color LUT atom is set by us
         self._scaled_from = None  # the display's size, while the stream's X screen is smaller because of us
+        self.freezer = Freezer(paths, self.log)
+        self._menu_open = False  # a Steam menu covers the screen
+        self._closed = False  # unloading: nothing is frozen any more
         self._clock = clock
         self.steam_running = steam_running  # the wrapper only goes in while Steam is up (see maintain)
         self.steam_wait: Callable[[], float] = lambda: 0.0  # seconds until Steam has been up long enough
@@ -79,6 +83,7 @@ class Controller:
         The wrapper itself is not installed here. The plugin usually loads while Steam is still starting, and
         Steam repairs a modified streaming client at startup, so the first install waits until the files have
         been quiet for a while (the caller asks for that check once its event watching is running)."""
+        self.freezer.clean_up()
         self._clear_stale_look()
         if self.safe:
             self._restore_client()
@@ -118,6 +123,7 @@ class Controller:
             self.log.error("Could not remember safe mode: %s", exc)
         self.error = self.look_error = self.paper_white_error = None
         self.streaming = self.missed_stream = False
+        self._apply_freeze()
         self._clear_visualization()
         self._remove_look()
         self._restore_client()
@@ -142,6 +148,7 @@ class Controller:
 
     def stop(self) -> None:
         """Called when the plugin unloads: put Steam's original client and the display back."""
+        self.release_freeze()
         self._clear_visualization()
         self._remove_look()
         try:
@@ -151,6 +158,7 @@ class Controller:
             self.log.error("Could not restore the streaming client: %s", exc)
 
     def uninstall(self) -> None:
+        self.release_freeze()
         self._clear_visualization()
         self._remove_look()
         try:
@@ -186,6 +194,7 @@ class Controller:
             self._retry_wrapper()
             self.apply_hdr(self.settings.get("hdr_enabled"))
         self._apply_look_setting()
+        self._apply_freeze()
         return self.status()
 
     # -- changing an option ------------------------------------------------
@@ -212,6 +221,8 @@ class Controller:
             self._apply_look_setting()  # contrast and gamma are centered on the paper white
         elif name == "upscale_enabled":
             self._write_upscale_flag()
+        elif name == "freeze_enabled":
+            self._apply_freeze()
         else:
             self._apply_look_setting()
         return self.status()
@@ -223,6 +234,27 @@ class Controller:
                 self.settings.set_profile(bool(enabled))
                 self._apply_look_setting()
             return self.status()
+
+    # -- freezing the stream behind a Steam menu ---------------------------
+
+    def set_menu_open(self, open: bool) -> None:
+        with self._lock:
+            self._menu_open = bool(open)
+            self._apply_freeze()
+
+    def release_freeze(self) -> None:
+        """Lets the stream go for good: the plugin is going away."""
+        with self._lock:
+            self._closed = True
+            self.freezer.release()
+
+    def _apply_freeze(self) -> None:
+        wanted = not self._closed and self.streaming and self._menu_open and bool(self.settings.get("freeze_enabled"))
+        appid = self.find_appid() if wanted else None
+        if appid:
+            self.freezer.freeze(appid)
+        else:
+            self.freezer.release()
 
     # -- HDR toggle ------------------------------------------------------
 
@@ -366,6 +398,7 @@ class Controller:
     def on_steam_exited(self) -> None:
         """A Steam client process ended (Steam is restarting or shutting down): put the original client back,
         so that Steam's size check at its next start passes and it does not repair the file and restart."""
+        self.set_menu_open(False)
         try:
             if wrapper.restore(self.paths):
                 self.log.info("Steam ended; restored the original streaming client")
@@ -459,6 +492,7 @@ class Controller:
             self._restore_render_size()
             self._remove_look()
             self._clear_visualization()
+        self._apply_freeze()
         self._changed()
 
     def _apply_render_size(self) -> None:
@@ -615,6 +649,7 @@ class Controller:
             "hdr_active": hdr_active,
             "lsfg_enabled": bool(self.settings.get("lsfg_enabled")),
             "upscale_enabled": bool(self.settings.get("upscale_enabled")),
+            "freeze_enabled": bool(self.settings.get("freeze_enabled")),
             "lsfg_available": self._lsfg.reason == lsfg.READY,
             "lsfg_state": self._lsfg.reason,
             "saturation": self.settings.get("saturation"),

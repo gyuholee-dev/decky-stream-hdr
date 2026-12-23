@@ -81,6 +81,7 @@ class Paths:
     # Set while the stream is to be scaled up, and by the wrapper when it then started it on the second X screen.
     upscale_flag: str = ""
     stream_screen: str = ""
+    runtime_dir: str = ""  # where the markers shared with Input Extender are (see freeze.py)
 
     @staticmethod
     def for_user(home: str, plugin_dir: str, uid: Optional[int] = None) -> "Paths":
@@ -120,4 +121,5 @@ class Paths:
             upscale_flag=os.path.join(data_dir, "upscale"),
             stream_screen=os.path.join(data_dir, "stream_screen"),
             safe_mode=os.path.join(data_dir, SAFE_MODE_NAME),
+            runtime_dir="/run/user/%d" % uid,
         )

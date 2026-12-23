@@ -38,6 +38,7 @@ declare module "streamhdr-options" {
     hdr_enabled: ToggleSpec;
     lsfg_enabled: ToggleSpec;
     upscale_enabled: ToggleSpec;
+    freeze_enabled: ToggleSpec;
     paper_white: OptionSpec;
     contrast: OptionSpec;
     gamma: OptionSpec;

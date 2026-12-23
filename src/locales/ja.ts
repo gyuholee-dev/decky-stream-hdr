@@ -6,6 +6,8 @@ import type { LocaleStrings } from "./types";
 export const ja: LocaleStrings = {
   hdrToggleDescription: "SteamのストリーミングでHDRエンコードとHDR描画を有効にします。ホストとクライアントの推奨設定はInfoをご覧ください。",
   upscaleToggleDescription: "解像度制限、スケーリングモード、スケーリングフィルターをストリーミング画面にも適用します。推奨設定はInfoをご覧ください。",
+  freezeToggleLabel: "メニュー表示中は配信を停止",
+  freezeToggleDescription: "Steamメニューやクイックアクセスメニューを開いている間、ストリーミングクライアントを停止します。",
   lsfgToggleDescription: "LSFG-VKのフレーム生成でストリーミング映像をなめらかにします。ホスト側のフレーム生成はオフにすることをおすすめします。",
   lsfgUnavailableDescription: "現在、フレーム生成は利用できません",
   lsfgReasonLsfgMissing: "ストリーミングでフレーム生成を使うには、Decky LSFG-VK 0.15が必要です",
