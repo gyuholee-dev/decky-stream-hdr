@@ -4,7 +4,7 @@
 
 ## 개발 환경
 
-Node.js, yarn(1.x), Python 3가 필요하고, 주입 라이브러리를 빌드하려면 Linux에서 `make`와 `gcc`가 필요합니다.
+Node.js, yarn(1.x), Python 3이 필요하고, 주입 라이브러리를 빌드하려면 Linux에서 `make`와 `gcc`가 필요합니다.
 
 ## 테스트 환경
 
@@ -43,12 +43,12 @@ Node.js, yarn(1.x), Python 3가 필요하고, 주입 라이브러리를 빌드�
         | `ls_updating` | `appmanifest`의 `StateFlags`가 `4`(설치 완료)가 아님 |
         | `ls_branch` | `BetaKey`가 `lsfg-vk`가 아님 |
         | `dll_missing` | DLL 파일이 없음 (설정의 `dll` 경로, 없으면 Lossless Scaling 폴더) |
-        | `probe_failed` | LSFG-VK 1 전용. `vulkaninfo`를 실행해 셰이더 추출에 실패함 |
-        | `steam_restart` | 실행 중인 Steam의 실행 환경에 LSFG-VK의 레이어가 없음. Steam은 시작할 때 있던 Vulkan 레이어만 담으므로, 뒤에 설치한 LSFG-VK는 Steam을 재시작해야 스트리밍에 적용됨 |
+        | `probe_failed` | LSFG-VK 1 전용. `vulkaninfo`로 확인했을 때 셰이더 추출에 실패함 |
+        | `steam_restart` | 실행 중인 Steam의 실행 환경에 LSFG-VK의 레이어가 없음. Steam은 시작할 때 설치되어 있던 Vulkan 레이어만 제공하므로, 그 뒤에 설치한 LSFG-VK는 Steam을 재시작해야 스트리밍에 적용됨 |
 
         판정은 플러그인이 로드될 때, 패널을 열 때, Frame Generation을 바꿀 때, 감시 파일이 바뀔 때, 스트리밍 클라이언트가 실행될 때 다시 합니다. 스트리밍 중에는 하지 않습니다.
     - **플래그와 재확인:** 켤 수 있으면 `lsfg` 플래그의 첫 줄에 버전(`v1` 또는 `v2`), 이어지는 줄에 확인한 라이브러리와 DLL의 `경로|크기|수정 시각`을 씁니다. 래퍼는 스트리밍 시작 직전에 이 값을 다시 비교해 하나라도 다르면 프레임 생성 없이 시작합니다. 래퍼는 Steam의 실행 환경 안에서 실행되므로 그 안의 레이어 목록(`/usr/lib/pressure-vessel/overrides/share/vulkan/implicit_layer.d`)도 확인합니다. 백엔드는 `steamrt64/steam` 프로세스의 `/proc/<pid>/root`를 통해 같은 목록을 읽으며, 읽을 수 없으면 이 조건으로는 끄지 않습니다.
-    - **적용:** 래퍼는 LSFG-VK 2에는 `LSFGVK_PROFILE=StreamHDR`, LSFG-VK 1에는 `LSFG_PROCESS=<current_profile>`을 지정하고 `STREAMHDR_LSFG=1`을 설정합니다. 켜지 않는 스트림에는 `DISABLE_LSFGVK=1`을 지정합니다. LSFG-VK 2는 모든 Vulkan 프로그램에 끼는 레이어이기 때문입니다.
+    - **적용:** 래퍼는 LSFG-VK 2에는 `LSFGVK_PROFILE=StreamHDR`, LSFG-VK 1에는 `LSFG_PROCESS=<current_profile>`을 지정하고 `STREAMHDR_LSFG=1`을 설정합니다. 프레임 생성을 켜지 않는 스트리밍에는 `DISABLE_LSFGVK=1`을 지정합니다. LSFG-VK 2는 모든 Vulkan 프로그램에 적용되는 레이어이기 때문입니다.
     - **스트리밍 중 설정 변경:** LSFG-VK는 설정이 바뀌면 앱이 swapchain을 다시 만들어야 새 값을 읽는데 스트리밍 클라이언트는 다시 만들지 않습니다. `STREAMHDR_LSFG`가 있으면 주입 라이브러리가 설정 파일(`LSFGVK_CONFIG`, `LSFG_CONFIG` 또는 기본 경로)의 변경을 보고 수직 동기를 잠깐 전환해 다시 만들게 합니다.
 7. **색역 기록:** 주입 라이브러리가 클라이언트가 만드는 영상(YCbCr) 텍스처의 색역과 전달 함수를 `host_gamut` 파일에 기록합니다.
 8. **설치 시점:** 래퍼는 Steam이 실행 중일 때만 설치합니다. 원본이 깨끗하게 있었다면(플러그인이 로드될 때 원본이었거나 Steam 종료 때 복원했다면) Steam이 시작된 지 15초 뒤에 설치합니다. 래퍼가 남은 채 Steam이 시작됐을 수 있는 경우(강제 전원 차단 등)에는 Steam이 파일을 복원하고 다시 시작하는 시간을 고려해 30초를 기다립니다. 이 시간 안에 패널에서 설정을 바꿔도 바로 설치하지 않고 설정만 저장합니다. 래퍼와 주입 라이브러리가 설치되어 오류와 안전 모드가 아닌 상태를 "준비됨"으로 봅니다.
@@ -65,9 +65,9 @@ Node.js, yarn(1.x), Python 3가 필요하고, 주입 라이브러리를 빌드�
 16. **게임별 프로필:** 게임마다 Content Brightness, Contrast, Gamma, Saturation을 따로 저장합니다. 다른 옵션은 항상 Global 값입니다.
     - **게임 구분:** 래퍼가 `stream_event`에 적어 보낸 `--appid`를 씁니다. 프로세스의 명령줄은 `exec` 직후에 읽으면 아직 없을 수 있기 때문입니다. 플러그인이 로드되기 전부터 실행 중인 스트림은 `/proc/<pid>/cmdline`에서 읽습니다. 게임을 알 수 없으면 프로필 메뉴를 표시하지 않습니다. 게임 이름은 Steam 라이브러리(`appStore`)에서 읽습니다.
     - **저장:** `settings.json`의 `games`에 appid별로 네 값을 둡니다. 스위치를 켜면 현재 Global 값을 복사해 만들고, 끄면 삭제합니다. 스위치는 스트리밍 중에만 표시되며 안전 모드에서는 동작하지 않습니다.
-    - **적용:** 스트리밍이 시작될 때 그 게임의 프로필이 있으면 읽기와 쓰기가 프로필을 향하고, 끝나면 Global로 돌아옵니다. `paper_white` 파일에는 항상 Global 값을 씁니다. 주입 라이브러리는 이 값을 렌더러를 만들 때 읽으므로, 게임의 Content Brightness는 LUT의 게인(`게임 값 ÷ 스트림이 시작될 때의 Global 값`)으로 적용합니다.
+    - **적용:** 스트리밍이 시작될 때 그 게임의 프로필이 있으면 프로필의 값을 읽고 쓰며, 끝나면 Global 값을 다시 사용합니다. `paper_white` 파일에는 항상 Global 값을 씁니다. 주입 라이브러리는 이 값을 렌더러를 만들 때 읽으므로, 게임의 Content Brightness는 LUT의 게인(`게임 값 ÷ 스트림이 시작될 때의 Global 값`)으로 적용합니다.
     - **초기화:** 프로필을 사용 중이면 Reset All Settings는 그 게임의 프로필만 기본값으로 되돌립니다. 그 외에는 Global 설정만 되돌리고 게임 프로필은 남깁니다.
-    - **슬라이더:** Steam의 슬라이더는 마지막으로 알린 값을 다시 알리지 않습니다. 스위치나 초기화처럼 바깥에서 값이 바뀌면 입력이 무시되므로 슬라이더를 새로 만듭니다(`option-fields.tsx`).
+    - **슬라이더:** Steam의 슬라이더는 마지막으로 알린 값을 다시 알리지 않습니다. 스위치나 초기화처럼 슬라이더 조작이 아닌 방법으로 값이 바뀌면 입력이 무시되므로 슬라이더를 새로 만듭니다(`option-fields.tsx`).
 
 ## 옵션
 
@@ -134,14 +134,14 @@ src/                         프런트엔드 (React, Decky UI)
   collapsible.tsx            접고 펴는 그룹 (Color Adjustment, Analysis Tools)
   option-fields.tsx          옵션 항목 (스위치, 슬라이더)
   game-profile.tsx           게임별 프로필 표시와 스위치
-  value-row.tsx              이름과 값을 한 줄로 보이는 항목
+  value-row.tsx              이름과 값을 한 줄로 표시하는 항목
   keep-all.tsx, word-breaks.ts  설명문의 단어 단위 줄바꿈
   overlay-hotkey.ts          Controller Overlay: Remote Play 설정 읽고 쓰기
   overlay-hotkey-field.tsx   Controller Overlay 드롭다운
   analysis-tools.tsx         분석 도구
   info-page.tsx              Plugin Info 페이지
   status.ts                  백엔드 상태와 이벤트
-  view.ts                    상태에 따라 패널이 보일 모습을 결정
+  view.ts                    상태에 따라 패널에 표시할 내용을 결정
   safe-toast.ts              안전 모드 토스트
   missed-toast.ts            적용 안 됨 토스트
   ready-toast.ts             준비 완료 토스트
@@ -167,7 +167,7 @@ docs/                        트러블슈팅, 개발 정보 문서
 | `~/.local/share/decky-stream-hdr/stream_event` | 래퍼가 기록하는 스트리밍 시작 이벤트 |
 | `~/.local/share/decky-stream-hdr/luts/` | 색 조정 LUT 파일 |
 | `~/homebrew/settings/decky-stream-hdr/settings.json` | 옵션 값과 게임별 프로필 |
-| `~/.config/lsfg-vk/conf.toml` | LSFG-VK의 설정 파일에 `StreamHDR` 프로필만 추가 |
+| `~/.config/lsfg-vk/conf.toml` | LSFG-VK의 설정 파일 (플러그인은 `StreamHDR` 프로필만 추가) |
 
 ## 개발 명령어
 
@@ -190,7 +190,7 @@ make -C backend           # backend/out/sdl_hdr_shim.so
 sh scripts/package.sh     # release/decky-stream-hdr-<version>.zip
 ```
 
-릴리스에는 `release/`의 세 파일을 GitHub Releases에 올립니다. `decky-stream-hdr-<version>.zip`과 체크섬 파일 `decky-stream-hdr-<version>.zip.sha256`, 터미널 설치 스크립트 `install.sh`입니다. `install.sh`는 최신 릴리스의 zip을 다운로드해 체크섬을 확인한 뒤 Decky Loader의 로컬 API로 설치를 요청하므로, Decky의 개발자 모드가 필요하지 않습니다. 이미 설치되어 있으면 최신 버전으로 업데이트합니다.
+릴리스할 때는 `release/`의 세 파일을 GitHub Releases에 올립니다. `decky-stream-hdr-<version>.zip`과 체크섬 파일 `decky-stream-hdr-<version>.zip.sha256`, 터미널 설치 스크립트 `install.sh`입니다. `install.sh`는 최신 릴리스의 zip을 다운로드해 체크섬을 확인한 뒤 Decky Loader의 로컬 API로 설치를 요청하므로, Decky의 개발자 모드가 필요하지 않습니다. 이미 설치되어 있으면 최신 버전으로 업데이트합니다.
 
 개발 중에는 기기에서 저장소를 받아 한 번에 빌드하고 Decky에 설치할 수 있습니다. `sudo` 비밀번호를 묻습니다.
 
@@ -212,6 +212,6 @@ sudo reboot
 
 두 번째 명령이 "없는 파일"이라고 하면 이미 원본으로 복원된 상태이니 건너뛰십시오.
 
-## 번역
+## 다국어 지원
 
-문구는 `src/locales/`의 `en.ts`(기준 언어), `ko.ts`, `ja.ts`, `zh-CN.ts`, `zh-TW.ts`에 있으며, Steam의 언어 설정에 따라 고르고 없는 언어는 영어로 표시합니다. Steam에서 쓰는 용어는 해당 언어의 Steam 화면 표기를 따르고, OLED와 HDR처럼 영어로 통용되는 기술 용어는 영어로 씁니다. 일본어와 중국어 설명문의 단어 단위 줄바꿈은 `src/word-breaks.ts`가 처리하며, 사전이 둘로 자르는 용어는 그 파일의 목록에 넣습니다. 정보 페이지의 문구는 영어와 한국어만 있습니다. 새 언어를 추가하려면 `src/locales/<언어>.ts`를 만들고 `src/locales/index.ts`에 등록하십시오. 정보 페이지의 문구는 [README](../README.md)의 소개 문단과 "사용 방법"부터 "알려진 문제"까지와 같은 내용으로 유지합니다(설치 방법은 정보 페이지에 없습니다). [트러블슈팅](TROUBLESHOOTING.md)은 정보 페이지에 넣지 않고 GitHub 문서를 안내합니다.
+UI와 정보 페이지는 영어, 한국어, 일본어, 중국어 간체, 중국어 번체를 지원합니다. 문구는 `src/locales/`의 `en.ts`(기준 언어), `ko.ts`, `ja.ts`, `zh-CN.ts`, `zh-TW.ts`에 있습니다. 표시 언어는 Steam의 언어 설정을 따르며, 지원하지 않는 언어는 영어로 표시합니다. Steam에서 쓰는 용어는 해당 언어의 Steam 화면 표기를 따르고, OLED와 HDR처럼 영어로 통용되는 기술 용어는 영어로 씁니다. 일본어와 중국어 설명문은 `src/word-breaks.ts`가 단어 단위로 줄바꿈합니다. 한 용어가 둘로 나뉘어 줄바꿈되면 그 파일의 목록에 추가하십시오. 새 언어를 추가하려면 `src/locales/<언어>.ts`를 만들고 `src/locales/index.ts`에 등록하십시오. 정보 페이지의 문구는 [README](../README.md)의 소개 문단과 "사용 방법"부터 "알려진 문제"까지와 같은 내용으로 유지합니다(설치 방법은 정보 페이지에 없습니다). [트러블슈팅](TROUBLESHOOTING.md)은 정보 페이지에 넣지 않고 GitHub 문서를 안내합니다.

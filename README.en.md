@@ -16,7 +16,7 @@ StreamHDR changes how the streaming client (`streaming_client`) behaves, which a
 - **FSR upscaling:** Applies SteamOS's built-in FSR to the stream. When you output to an external monitor or TV, you get a 4K HDR picture even with low bandwidth.
 - **Brightness correction:** Sets a reference brightness so that the HDR picture is rendered at the right level. You can adjust it to your taste in real time.
 - **Color adjustment:** Applies the contrast, gamma and saturation set in the plugin to the stream. You can adjust them to your taste in real time.
-- **Frame generation:** Applies the profile selected in LSFG-VK to the stream. Settings such as the multiplier can be adjusted in real time.
+- **Frame generation:** Applies LSFG-VK's dedicated StreamHDR profile to the stream. Settings such as the multiplier can be adjusted in real time.
 - **HDR analysis tools:** Shows HDR visualizations and information about the stream.
 
 ## Installation
@@ -56,8 +56,9 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 
 ### Frame Generation
 
-- [LSFG-VK](https://lsfg-vk.dev/) and [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) must be installed.
-- Frame generation uses the settings of the profile currently selected in LSFG-VK. For HDR output, be sure to turn on HDR Mode in the LSFG-VK settings.
+- [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk) 0.15.0 or later and [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) 3.3.0 or later must be installed.
+- For LSFG-VK, install the unofficial community plugin [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk). After installing [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/), be sure to select its lsfg-vk branch. With the LSFG-VK plugin from the Decky Store or another branch of Lossless Scaling, frame generation may not work.
+- Frame generation uses the settings of the "StreamHDR" profile in LSFG-VK. The plugin adds this profile; to change settings such as the multiplier, select "StreamHDR" in LSFG-VK's profile list.
 - In Quick Access Menu > Performance, set Frame Limit to the maximum, or turn the frame limit off. If your display supports VRR, turn on Enable VRR.
 - In the game's menu, set the frame limit to 60, and turning off the game's own frame generation (such as DLSS FG or Smooth Motion) is recommended.
 
@@ -68,6 +69,7 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 - Gamma: Adjusts the gamma of the HDR output. For OLED displays, 0.85-1.00 is recommended.
 - Saturation: Adjusts the color saturation of the HDR output. For OLED displays, 125-135% is recommended.
 - All values can be changed while streaming and take effect immediately.
+- If you turn on "Use per-game profile" while streaming, the four values above are saved separately as that game's settings. Turning it off deletes that game's profile and uses the Global settings.
 
 ### Analysis Tools
 
@@ -83,8 +85,8 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 - Game: A game that supports HDR is required. For a game without HDR support, Windows Auto HDR and RTX HDR can't be used for HDR streaming, so installing and configuring [RenoDX](https://github.com/clshortfuse/renodx) is recommended.
 - Host (the PC that runs the game): Run Steam on a PC powerful enough to run HDR games smoothly, and set up Remote Play pairing.
 - Client (the device that runs the stream): SteamOS must be running in Game Mode on a device with a built-in or externally connected HDR display.
-- Network: A high-bandwidth, low-latency connection is recommended. For a stationary device, a wired connection of 1GbE or faster is recommended; for a handheld device, turning off Wi-Fi power saving is recommended.
-- Frame generation (optional): LSFG-VK and Lossless Scaling must be installed on the client.
+- Network: A high-bandwidth, low-latency connection is recommended. For a stationary device, a wired connection of 1GbE or faster is recommended; for a handheld device, turning off Wi-Fi power saving and locking the Wi-Fi BSSID is recommended.
+- Frame generation (optional): Decky LSFG-VK and Lossless Scaling must be installed on the client.
 - When streaming HDR to a device with a built-in OLED display, such as the Lenovo Legion Go 2, SteamOS 3.10.1 or later, where a relaxed content luminance limit has been confirmed, is recommended.
 - The PyroWave Video option, added to Steam in October 2026, is required. PyroWave is not subject to Steam's regular bandwidth limit and sends a very large amount of data (over 1 Gbps; up to 1.2 Gbps at 1080p with YUV 4:4:4 on and Quality Modifier 2, tested over 6 GHz Wi-Fi). If the frame rate drops or stuttering appears while streaming, turn off YUV 4:4:4 and set Quality Modifier to 1 or lower (about 620-730 Mbps at 1080p).
 
@@ -116,13 +118,15 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 - PyroWave Video: On (YUV 4:4:4: Off, Automatic Bitrate: On, Quality Modifier: 1)
 - Low Latency Networking: On
 - Quick Access Menu > Performance: Frame Limit Max, Enable VRR On, Scaling Mode Fit, Scaling Filter Sharp, Sharpness 2
-- Settings > Developer: Enable Wi-Fi Power Management Off, HDR Compatibility Testing On
-- For wireless streaming, lock the Wi-Fi connection with [WiFi Locker](https://github.com/felipejfc/decky-wifi-locker)
+- Settings > Internet: Enable Wi-Fi Power Management Off
+- Settings > Developer: HDR Compatibility Testing On
+- For wireless streaming, lock the Wi-Fi BSSID with [WiFi Locker](https://github.com/felipejfc/decky-wifi-locker)
 
 ## Known Issues
 
-- For solving plugin errors and streaming problems, see [Troubleshooting](docs/TROUBLESHOOTING.en.md#resolving-plugin-errors).
+- For solving plugin errors, streaming problems and frame generation problems, see [Troubleshooting](docs/TROUBLESHOOTING.en.md#resolving-plugin-errors).
 - The plugin is not applied for about 15 seconds right after Steam starts (about 30 seconds after an abnormal shutdown). A stream started in that time is not shown in HDR; start the stream again once the plugin is ready.
+- If you start Remote Play right after installing LSFG-VK, frame generation does not work. In that case, restart Steam or reboot the device, then start Remote Play.
 - On the built-in display of a handheld device, clipping may occur in the HDR peak luminance range. On the built-in display, SteamOS limits the maximum luminance of HDR content to about 617 nits with the brightness slider at 100, and pixels brighter than this are shown as white. If a very bright area, such as the sun in the sky of a game, looks burnt out to white, you can reduce the problem by lowering the host game's maximum brightness to 800 nits or less, or by lowering Content Brightness.
 - If the host's "Streaming display HDR" option is set to "Match Client", the encoding falls back to SDR right after the stream starts. Always set the option to "Default" or "Custom".
 - If the host's "Use NVFBC capture on NVIDIA GPU" option is on, the captured data is not encoded in the HDR color gamut. Always turn this option off.
@@ -130,7 +134,7 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 
 ## Documents
 
-- [Troubleshooting](docs/TROUBLESHOOTING.en.md): solving plugin errors and HDR streaming problems
+- [Troubleshooting](docs/TROUBLESHOOTING.en.md): solving plugin errors, HDR streaming problems and frame generation problems
 - [Development](docs/DEVELOPMENT.en.md): environment, how it works, options, file structure, building, manual recovery
 
 ## License

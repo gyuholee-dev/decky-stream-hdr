@@ -30,6 +30,11 @@
 
 ## HDR 스트리밍 문제
 
+- **HDR 스트리밍이 되지 않는 경우**
+  - 플러그인 메뉴에서 HDR Streaming이 켜져 있는지 확인하십시오. 스트리밍 중에 켰다면 스트리밍을 종료한 뒤 다시 실행해 주십시오.
+  - 클라이언트: "설정 > 개발자"의 "HDR 호환성 테스트"를 켜고, Remote Play 고급 클라이언트 설정에서 HDR을 사용으로, PyroWave 동영상을 켬으로 설정하십시오.
+  - 호스트: Windows의 HDR 사용을 켜고, Remote Play 고급 호스트 설정의 "스트리밍 디스플레이 HDR"을 "기본" 또는 "맞춤 설정"으로 설정하십시오.
+  - 게임: HDR을 지원하는 게임인지, 게임 설정에서 HDR이 켜져 있는지 확인하십시오.
 - **호스트에 HDR 모니터가 없는 경우** 
   - HDR을 지원하는 가상 모니터를 사용하십시오. Windows 호스트에서는 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)를 권장합니다.
 - **밝은 부분이 약하거나 출력 최대 휘도가 낮게 표시되는 경우**
@@ -39,10 +44,31 @@
 - **소리가 나지 않는 경우**
   - 호스트의 사운드 출력이 모니터로 지정되어 있을 경우, 모니터가 절전 상태에서 스트리밍을 시작할 때 클라이언트에서 소리가 나오지 않을 수 있습니다. 사운드 장치를 스피커 등으로 변경해 주십시오.
 - **약 5분 간격으로 심한 스터터링이 반복되는 경우**
-  - 클라이언트 기기의 주기적 Wi-Fi 검색(백그라운드 스캔)이 원인일 수 있습니다. Decky 플러그인 [WiFi Locker](https://github.com/felipejfc/decky-wifi-locker)로 현재 접속한 공유기(BSSID)에 연결을 고정하면 해결됩니다. 다른 장소로 이동할 때는 고정을 해제해 주십시오.
+  - 클라이언트 기기의 주기적 Wi-Fi 검색(백그라운드 스캔)이 원인일 수 있습니다. Decky 플러그인 [WiFi Locker](https://github.com/felipejfc/decky-wifi-locker)로 현재 접속한 Wi-Fi의 BSSID를 고정하면 해결됩니다. 다른 장소로 이동할 때는 고정을 해제해 주십시오.
 - **6GHz Wi-Fi에서 지연이 크거나 패킷 손실이 생기는 경우**
   - 공유기에서 MLO(Multi-Link Operation)를 켜 두면 MLO를 지원하지 않는 기기(Wi-Fi 6E 등)의 6GHz 연결에서 지연이 커지고 패킷 손실이 생겨 원활한 게임플레이가 어려울 수 있습니다. MLO를 끄거나 5GHz Wi-Fi에 연결하십시오.
 - **게임이 느린 화면(슬로 모션)처럼 동작하는 경우**
   - 호스트의 프레임 생성(NVIDIA 부드러운 모션 등)과 스트리밍의 프레임 속도 제한이 함께 적용될 경우 특정 게임에서 실제 프레임이 절반으로 줄 수 있습니다. 이 경우 호스트의 프레임 생성을 끄고 클라이언트에서 [LSFG-VK](https://lsfg-vk.dev/)를 적용하길 권장합니다.
 - **외부 디스플레이의 출력이 불안정하거나 심각한 클리핑이 발생할 경우**
   - 외부 디스플레이의 출력이 HDR로 설정되었는지 확인하고, 포트와 케이블이 4K HDR을 지원하는 사양인지 확인하십시오.
+
+---
+
+## 프레임 생성 문제
+
+프레임 생성을 사용할 수 없으면 Frame Generation 스위치가 꺼진 상태로 표시되고, 스위치 아래에 원인이 안내됩니다. 설치나 설정을 마친 뒤에는 스트리밍을 종료한 상태에서 스위치를 확인해 주십시오.
+
+- **LSFG-VK를 설치하지 않은 경우**
+  - [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk) 0.15.0 이상 버전을 설치하고, 플러그인 패널에서 LSFG-VK를 설치하십시오.
+- **Lossless Scaling을 설치하지 않은 경우**
+  - 클라이언트에 [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/)을 설치하십시오.
+- **Lossless Scaling의 브랜치를 변경하지 않은 경우**
+  - Steam에서 Lossless Scaling의 속성을 열고 베타 항목에서 lsfg-vk 브랜치를 선택하십시오. 업데이트가 끝날 때까지 기다려 주십시오.
+- **LSFG-VK를 설치한 뒤 Steam을 재시작하지 않은 경우**
+  - Steam을 재시작하십시오. Steam은 시작할 때 설치되어 있던 LSFG-VK만 스트리밍에 적용합니다.
+- **데키 스토어의 LSFG-VK 플러그인을 설치한 경우**
+  - 프레임 생성이 동작하지 않을 수 있습니다. 해당 플러그인을 제거하고 Decky LSFG-VK 0.15.0 이상 버전을 설치한 뒤 Steam을 재시작하십시오.
+- **LSFG-VK의 설정 또는 설치 상태에 문제가 있다고 안내되는 경우**
+  - Decky LSFG-VK를 다시 설치한 뒤 Steam을 재시작하십시오.
+- **Lossless Scaling의 DLL 파일을 찾지 못했다고 안내되는 경우**
+  - Lossless Scaling의 속성에서 게임 파일 무결성을 확인하십시오.

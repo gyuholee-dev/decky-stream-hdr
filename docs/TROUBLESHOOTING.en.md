@@ -30,6 +30,11 @@ Safe mode is for serious errors caused by the plugin, where you can't get into S
 
 ## HDR Streaming Problems
 
+- **HDR streaming does not work**
+  - Check that HDR Streaming is turned on in the plugin menu. If you turned it on while streaming, end the stream and start it again.
+  - Client: turn on "HDR Compatibility Testing" in "Settings > Developer", and in Remote Play's Advanced Client Options set HDR to On and PyroWave Video to On.
+  - Host: turn on Use HDR in Windows, and set "Streaming display HDR" in Remote Play's Advanced Host Options to "Default" or "Custom".
+  - Game: check that the game supports HDR and that HDR is turned on in the game's settings.
 - **The host has no HDR monitor**
   - Use a virtual monitor that supports HDR. On a Windows host, [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) is recommended.
 - **Bright areas look weak, or Output Peak Luminance is low**
@@ -39,10 +44,31 @@ Safe mode is for serious errors caused by the plugin, where you can't get into S
 - **There is no sound**
   - If the host's sound output is set to the monitor, the client may get no sound when a stream starts while the monitor is asleep. Change the sound device to speakers or another output.
 - **Severe stuttering repeats about every 5 minutes**
-  - The client device's periodic Wi-Fi search (background scan) may be the cause. Locking the connection to the router you are on (BSSID) with the Decky plugin [WiFi Locker](https://github.com/felipejfc/decky-wifi-locker) solves it. Unlock it when you move somewhere else.
+  - The client device's periodic Wi-Fi search (background scan) may be the cause. Locking the BSSID of the Wi-Fi you are connected to with the Decky plugin [WiFi Locker](https://github.com/felipejfc/decky-wifi-locker) solves it. Unlock it when you move somewhere else.
 - **High latency or packet loss on 6 GHz Wi-Fi**
   - If MLO (Multi-Link Operation) is turned on at the router, devices that do not support MLO (such as Wi-Fi 6E devices) can see higher latency and packet loss on 6 GHz, and gameplay may not run smoothly. Turn MLO off or connect to 5 GHz Wi-Fi.
 - **The game runs in slow motion**
   - When frame generation on the host (such as NVIDIA Smooth Motion) is combined with the stream's framerate limit, some games can end up at half their real frame rate. In that case, turn off frame generation on the host; using [LSFG-VK](https://lsfg-vk.dev/) on the client is recommended instead.
 - **The external display output is unstable, or severe clipping occurs**
   - Check that the external display's output is set to HDR, and that the port and cable meet the specifications for 4K HDR.
+
+---
+
+## Frame Generation Problems
+
+When frame generation can't be used, the Frame Generation switch is shown off, and the reason is given below the switch. After installing or changing settings, check the switch while no stream is running.
+
+- **LSFG-VK is not installed**
+  - Install [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk) 0.15.0 or later, and install LSFG-VK from the plugin's panel.
+- **Lossless Scaling is not installed**
+  - Install [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) on the client.
+- **The Lossless Scaling branch was not changed**
+  - In Steam, open the properties of Lossless Scaling and select the lsfg-vk branch under Betas. Wait until the update is done.
+- **Steam was not restarted after installing LSFG-VK**
+  - Restart Steam. Steam applies to the stream only the LSFG-VK that was installed when it started.
+- **The LSFG-VK plugin from the Decky Store is installed**
+  - Frame generation may not work. Remove that plugin, install Decky LSFG-VK 0.15.0 or later, then restart Steam.
+- **A problem with the LSFG-VK settings or installation is reported**
+  - Reinstall Decky LSFG-VK, then restart Steam.
+- **The Lossless Scaling DLL is reported as not found**
+  - In the properties of Lossless Scaling, verify the integrity of the game files.

@@ -25,12 +25,31 @@ Node.js, yarn (1.x) and Python 3 are required. Building the injection library ne
 
 ## How It Works
 
-1. **Installing the wrapper:** `streaming_client` is kept as `streaming_client.real`, and a shell script (the wrapper) takes its name. The wrapper always sets `LD_PRELOAD` if `sdl_hdr_shim.so` exists. Without the HDR Streaming flag (`enabled`) it sets `STREAMHDR_NO_HDR`, which turns the HDR behavior off. It writes `start <pid>` to the `stream_event` file and then `exec`s the original. The wrapper is installed whatever the settings are; flag files decide what is switched on.
+1. **Installing the wrapper:** `streaming_client` is kept as `streaming_client.real`, and a shell script (the wrapper) takes its name. The wrapper always sets `LD_PRELOAD` if `sdl_hdr_shim.so` exists. Without the HDR Streaming flag (`enabled`) it sets `STREAMHDR_NO_HDR`, which turns the HDR behavior off. It writes `start <pid> <appid>` (`appid` only when there is an `--appid` argument) to the `stream_event` file and then `exec`s the original. The wrapper is installed whatever the settings are; flag files decide what is switched on.
 2. **Requesting HDR:** When Linux Steam asks SDL on X11 whether the display is HDR, the answer is always "no", so it requests SDR from the host. The injection library (`backend/src/sdl_hdr_shim.c`) answers `true` to the `SDL.display.HDR_enabled` query, which makes Steam request HDR. When settings change during a stream the client asks for the window's `SDL.window.HDR_enabled`; that is answered `true` as well, so the renderer does not fall back to SDR.
 3. **Content Brightness:** SDL's renderer on X11 takes 80 nits as SDR white, so the stream looks dark. Right before the renderer is created, the injection library sets the window property `SDL.window.SDR_white_level` to `Content Brightness ÷ 80`. The value is fixed when the first renderer of the stream is created and is used for every later renderer. A change during the stream is not applied to the renderer but to the color adjustment LUT, as a gain (`current value ÷ value when the stream started`). The renderer's color scale (`SDL_SetRenderColorScale`) does not reach the screen on external monitors and some other paths.
 4. **FSR upscaling:** The client draws the stream at the display's size by itself, so gamescope's scaler (FSR, and the Quick Access Menu's scaling mode and scaling filter) is not used. When FSR Upscaling is on and Steam's resolution limit (`ClientConfig` in `localconfig.vdf`, fields 2 and 3) is smaller than the display resolution, the game resolution is set to that value with the `GAMESCOPE_XWAYLAND_MODE_CONTROL` property when a stream starts. It is the property Steam's game resolution setting uses; the stream is drawn at the size of the resolution limit and gamescope scales it up to the display size. gamescope undoes the property when the game ends.
 5. **Controller Overlay:** In Game Mode, Steam hides this setting and starts the streaming client with `--controller-overlay-hotkey none`. On the Legion Go 2 the default was ESC because of the virtual keyboard, so the streaming menu could not be opened. The plugin reads and writes the Remote Play client config (field 16 of the protocol buffer) through `SteamClient.RemotePlay` and stores the value in Steam. The Quick Access panel has no `SteamClient.RemotePlay`, so it is taken from the main page that opened the panel (`window.opener`). The wrapper (v5) replaces `--controller-overlay-hotkey none` with the saved value in `--settingsdata`; with Auto or no value, the argument Steam gave is left as it is. The client reads the value only once when it starts, so it can't be changed while streaming.
-6. **Frame generation:** If the flag (`lsfg`) exists, the wrapper sets `LSFG_PROCESS` to the `current_profile` of the LSFG-VK configuration (`~/.config/lsfg-vk/conf.toml`). LSFG-VK reads new values only when the application recreates its swapchain, which the streaming client does not do, so the injection library watches the configuration file and briefly toggles vsync to force it.
+6. **Frame generation:** LSFG-VK 2 (Decky LSFG-VK 0.15, DLL `lsfg-vk.dll`) and LSFG-VK 1 (0.12, `Lossless.dll`) are supported, told apart by the `version` of the configuration file (`~/.config/lsfg-vk/conf.toml`). Both need the `lsfg-vk` branch of Lossless Scaling. The verdict and the profile handling are in `py_modules/streamhdr/lsfg.py`.
+    - **Dedicated profile:** LSFG-VK 2 builds its profile list from the games installed on this device, so a game installed only on the host has no profile. The plugin therefore adds a `StreamHDR` profile (`multiplier = 2`, `flow_scale = 0.8`) and uses it for every stream. LSFG-VK's list shows profiles with one numeric ID in `active_in`, so an ID in the non-Steam range that is not a game on this device (`4058817317`) is put there. Settings of an existing profile are not overwritten, `active_in` is filled only when missing, and the rest of the file is not touched. Uninstalling the plugin deletes only this profile. With LSFG-VK 1, the `current_profile` selected in LSFG-VK is used.
+    - **Availability:** LSFG-VK that meets a DLL it can't work with ends the program, and when the streaming client ends this way the whole system freezes. So frame generation is turned on only when every condition is confirmed; if any fails, it is turned off whatever the switch says and the reason is shown in the panel.
+
+        | Reason | Condition |
+        |---|---|
+        | `lsfg_missing` | LSFG-VK's Vulkan layer manifest or library is missing |
+        | `config_missing` | No configuration file or `version` (with LSFG-VK 1, also no `current_profile`) |
+        | `engine_mismatch` | The configuration's version differs from the installed LSFG-VK's |
+        | `ls_missing` | Lossless Scaling is not installed |
+        | `ls_updating` | `StateFlags` in the `appmanifest` is not `4` (fully installed) |
+        | `ls_branch` | `BetaKey` is not `lsfg-vk` |
+        | `dll_missing` | The DLL file is missing (the configuration's `dll` path, else the Lossless Scaling folder) |
+        | `probe_failed` | LSFG-VK 1 only. A check with `vulkaninfo` failed to extract the shaders |
+        | `steam_restart` | LSFG-VK's layer is not in the runtime environment of the running Steam. Steam offers only the Vulkan layers installed when it started, so a LSFG-VK installed later applies to streams only after Steam is restarted |
+
+        The verdict is made again when the plugin loads, the panel opens, Frame Generation is changed, a watched file changes, and the streaming client starts. It is not made while streaming.
+    - **Flag and recheck:** When it can be turned on, the version (`v1` or `v2`) is written to the first line of the `lsfg` flag, and `path|size|modification time` of the checked library and DLL to the following lines. Right before the stream starts, the wrapper compares these again and starts without frame generation if any differs. The wrapper runs inside Steam's runtime environment, so it also checks the layer list there (`/usr/lib/pressure-vessel/overrides/share/vulkan/implicit_layer.d`). The backend reads the same list through `/proc/<pid>/root` of the `steamrt64/steam` process, and does not turn frame generation off on this condition if it can't be read.
+    - **Applying:** The wrapper sets `LSFGVK_PROFILE=StreamHDR` for LSFG-VK 2 or `LSFG_PROCESS=<current_profile>` for LSFG-VK 1, along with `STREAMHDR_LSFG=1`. For a stream without frame generation it sets `DISABLE_LSFGVK=1`, because LSFG-VK 2 is a layer that applies to every Vulkan program.
+    - **Settings changed while streaming:** LSFG-VK reads new values only when the application recreates its swapchain, which the streaming client does not do. With `STREAMHDR_LSFG` set, the injection library watches the configuration file (`LSFGVK_CONFIG`, `LSFG_CONFIG` or the default path) and briefly toggles vsync to force it.
 7. **Recording the gamut:** The injection library writes the gamut and transfer function of the video (YCbCr) textures the client creates to the `host_gamut` file.
 8. **When it installs:** The wrapper is installed only while Steam is running. If the original was in place cleanly (it was the original when the plugin loaded, or the plugin restored it when Steam ended), it goes in 15 seconds after Steam starts. If Steam may have started with the wrapper still there (after a forced power-off, for example), the plugin waits 30 seconds, allowing for Steam repairing the file and restarting. A setting changed in the panel during this time is only saved, not installed at once. The plugin counts as ready when the wrapper and the injection library are installed and neither an error nor safe mode is set.
 9. **Restoring when Steam ends:** The `steamrt64/steam` processes are watched with `pidfd`, and the original is restored as soon as Steam's top-level client ends. A process started by a Steam client that is still running (the one that ends when you quit a game, for example) has a living parent, so it is not taken for the end of Steam. Restoring then would take the wrapper out of a Steam that is still running; the plugin would not be ready for the 15 seconds it takes to install it again, and a stream started in between would not get the plugin. Each time a process ends, its parent and the start of its command line are written to the log.
@@ -43,6 +62,12 @@ Node.js, yarn (1.x) and Python 3 are required. Building the injection library ne
     - **Safe mode:** Shown once when the plugin starts in safe mode.
     - **Not applied:** Shown as soon as a stream that started before the wrapper was installed is detected. It is shown without waiting for the screen, even when the panel is closed, and not in safe mode.
     - **Ready:** Shown once when the plugin first becomes ready after Steam has started. A mark is kept on Steam's window, so reloading the plugin does not repeat it, while restarting Steam shows it again. It is not shown while a stream is running; it is shown 2 seconds after a stream has ended. If a stream that started before the plugin was ready ended before it became ready, it is shown as soon as the plugin is ready. Right before showing it, the state is queried again; if a stream is running or the plugin is not ready, it is not shown and the check is made again at the next status change.
+16. **Per-game profiles:** Content Brightness, Contrast, Gamma and Saturation are saved per game. The other options are always the Global values.
+    - **Identifying the game:** The `--appid` the wrapper writes to `stream_event` is used, because a process's command line may not be there yet right after `exec`. For a stream already running before the plugin loaded, it is read from `/proc/<pid>/cmdline`. If the game is unknown, the profile menu is not shown. The game's name is read from the Steam library (`appStore`).
+    - **Storage:** The four values are kept per appid under `games` in `settings.json`. Turning the switch on copies the current Global values; turning it off deletes them. The switch is shown only while streaming and does not work in safe mode.
+    - **Applying:** If the game has a profile when a stream starts, the profile's values are read and written, and the Global values are used again when it ends. The `paper_white` file always holds the Global value. The injection library reads it when the renderer is created, so a game's Content Brightness is applied as a LUT gain (`game value ÷ Global value when the stream started`).
+    - **Reset:** While a profile is in use, Reset All Settings puts only that game's profile back to the defaults. Otherwise it resets only the Global settings and keeps the game profiles.
+    - **Sliders:** Steam's slider does not report again the value it reported last. When a value changes by other means than the slider, such as the switch or a reset, input would be ignored, so the slider is created anew (`option-fields.tsx`).
 
 ## Options
 
@@ -50,14 +75,14 @@ Node.js, yarn (1.x) and Python 3 are required. Building the injection library ne
 |---|---|---|---|
 | HDR Streaming | On | On / Off | Can't be changed while streaming; applies from the next connection |
 | FSR Upscaling | On | On / Off | Can't be changed while streaming; applies from the next connection |
-| Frame Generation | Off | On / Off | Requires LSFG-VK; can't be changed while streaming; applies from the next connection |
+| Frame Generation | Off | On / Off | Requires LSFG-VK and Lossless Scaling; off when the conditions are not met; can't be changed while streaming; applies from the next connection |
 | Controller Overlay | Auto | Auto / Start / Back / Guide / Y / Disabled | Stored in Steam's Remote Play client config, not in the plugin's settings file; can't be changed while streaming; applies from the next connection |
 | Content Brightness | 200 nits | 80 - 480 nits, steps of 10 | Can be changed while streaming |
 | Contrast | 100% | 0 - 200%, steps of 5 | Can be changed while streaming |
 | Gamma | 1.00 | 0.50 - 2.00, steps of 0.05 | Can be changed while streaming |
 | Saturation | 100% | 0 - 200%, steps of 5 | Can be changed while streaming |
 
-Reset All Settings puts the plugin's options back to their defaults, leaving the options that can't be changed while streaming (HDR Streaming, FSR Upscaling, Frame Generation) as they are. Controller Overlay and the HDR debug visualization are not part of the reset.
+Content Brightness, Contrast, Gamma and Saturation can also be saved in a per-game profile. Reset All Settings puts the plugin's options back to their defaults (only that profile while a per-game profile is in use), leaving the options that can't be changed while streaming (HDR Streaming, FSR Upscaling, Frame Generation) as they are. Controller Overlay and the HDR debug visualization are not part of the reset.
 
 ## Brightness Calculation
 
@@ -100,6 +125,7 @@ py_modules/streamhdr/        backend
   look.py                    building the contrast, gamma and saturation LUT
   gamescope.py               reading the gamescope environment, setting and removing xprop properties
   paperwhite.py              the Content Brightness value file
+  lsfg.py                    frame generation availability and the dedicated LSFG-VK profile
   streaminfo.py              reading stream information for the analysis tools
   paths.py, settings.py, errors.py
 src/                         frontend (React, Decky UI)
@@ -107,16 +133,19 @@ src/                         frontend (React, Decky UI)
   header.tsx                 the menu header
   collapsible.tsx            groups that fold and unfold (Color Adjustment, Analysis Tools)
   option-fields.tsx          the option items (switches, sliders)
+  game-profile.tsx           the per-game profile display and switch
+  value-row.tsx              an item showing a name and value on one line
+  keep-all.tsx, word-breaks.ts  line breaking between words in descriptions
   overlay-hotkey.ts          Controller Overlay: reading and writing the Remote Play config
   overlay-hotkey-field.tsx   the Controller Overlay dropdown
   analysis-tools.tsx         analysis tools
   info-page.tsx              the Plugin Info page
   status.ts                  backend status and events
-  view.ts                    decides how the panel looks for a given state
+  view.ts                    decides what the panel shows for a given state
   safe-toast.ts              the safe mode toast
   missed-toast.ts            the not applied toast
   ready-toast.ts             the ready toast
-  locales/                   texts (en.ts is the reference, ko.ts)
+  locales/                   texts (en.ts is the reference, ko.ts, ja.ts, zh-CN.ts, zh-TW.ts)
 backend/                     injection library source (src/sdl_hdr_shim.c) and build settings
 preview/                     browser mock-up (uses mock_steam.css, which imitates the Steam UI)
 scripts/                     package.sh (release zip), install.sh (terminal install), install-dev.sh (installing on a device)
@@ -132,12 +161,13 @@ The plugin creates these files on the device.
 | `~/.local/share/decky-stream-hdr/sdl_hdr_shim.so` | injection library |
 | `~/.local/share/decky-stream-hdr/enabled` | HDR Streaming flag (on if present) |
 | `~/.local/share/decky-stream-hdr/safe_mode` | safe mode flag (safe mode if present) |
-| `~/.local/share/decky-stream-hdr/lsfg` | frame generation flag (on if present) |
+| `~/.local/share/decky-stream-hdr/lsfg` | frame generation flag (on if present; LSFG-VK version and state of the checked files) |
 | `~/.local/share/decky-stream-hdr/host_gamut` | gamut of the host video, written by the injection library |
 | `~/.local/share/decky-stream-hdr/paper_white` | Content Brightness value |
 | `~/.local/share/decky-stream-hdr/stream_event` | stream start event written by the wrapper |
 | `~/.local/share/decky-stream-hdr/luts/` | color adjustment LUT files |
-| `~/homebrew/settings/decky-stream-hdr/settings.json` | option values |
+| `~/homebrew/settings/decky-stream-hdr/settings.json` | option values and per-game profiles |
+| `~/.config/lsfg-vk/conf.toml` | LSFG-VK's configuration file (the plugin only adds the `StreamHDR` profile) |
 
 ## Development Commands
 
@@ -148,7 +178,7 @@ yarn install
 yarn typecheck    # type check
 yarn test         # backend unit tests (unittest)
 yarn build        # frontend build (dist/)
-yarn serve        # browser mock-up: http://localhost:5173/ (?lang=en or ?lang=ko to pick the language)
+yarn serve        # browser mock-up: http://localhost:5173/ (pick the language with the Language selector or ?lang=en, ko, ja, zh-CN, zh-TW)
 ```
 
 The mock-up is an imitation of the Decky and Steam UI, so spacing and fonts are approximate. Check the final look on a device.
@@ -182,6 +212,6 @@ sudo reboot
 
 If the second command says the file does not exist, the original has already been restored; skip it.
 
-## Translation
+## Multilingual Support
 
-The texts are in `src/locales/en.ts` (the reference language) and `ko.ts`. The language follows Steam's setting, and anything a language does not provide is shown in English. Names of Steam options in the English texts are written as in Steam's English interface. To add a language, create `src/locales/<language>.ts` and register it in `src/locales/index.ts`. The info page keeps the same content as the introduction of the [README](../README.en.md) and its sections from "Usage" through "Known Issues" (installation is not on the info page). [Troubleshooting](TROUBLESHOOTING.en.md) is not copied to the info page, which points to the document on GitHub instead.
+The UI and the info page support English, Korean, Japanese, Simplified Chinese and Traditional Chinese. The texts are in `en.ts` (the reference language), `ko.ts`, `ja.ts`, `zh-CN.ts` and `zh-TW.ts` under `src/locales/`. The display language follows Steam's language setting, and unsupported languages are shown in English. Terms used by Steam follow the wording of Steam's interface in each language, and technical terms commonly used in English, such as OLED and HDR, are written in English. `src/word-breaks.ts` breaks Japanese and Chinese descriptions between words; if a term is split across lines, add it to the list in that file. To add a language, create `src/locales/<language>.ts` and register it in `src/locales/index.ts`. The info page keeps the same content as the introduction of the [README](../README.en.md) and its sections from "Usage" through "Known Issues" (installation is not on the info page). [Troubleshooting](TROUBLESHOOTING.en.md) is not copied to the info page, which points to the document on GitHub instead.
