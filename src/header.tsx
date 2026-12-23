@@ -23,7 +23,7 @@ export function TitleView() {
   const hdrActive = !safe && (demo || (status?.hdr_active ?? false));
 
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", whiteSpace: "nowrap" }}>
       <span>{strings.pluginName}</span>
       <span style={{ display: "flex", alignItems: "center", flex: "none" }}>
         {(safe || streaming) && (

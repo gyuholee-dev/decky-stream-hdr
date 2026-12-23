@@ -1,9 +1,10 @@
-import { DropdownItem, Field, PanelSectionRow, useQuickAccessVisible } from "@decky/ui";
+import { DropdownItem, PanelSectionRow, useQuickAccessVisible } from "@decky/ui";
 import { useEffect, useState } from "react";
 
 import { getStreamInfo, setVisualization, Status, StreamInfo, Visualization } from "./api";
 import { GroupHeader, usePersistentOpen } from "./collapsible";
 import { strings } from "./strings";
+import { ValueRow } from "./value-row";
 import type { View } from "./view";
 
 // Whether the section is open is remembered under this key.
@@ -42,9 +43,7 @@ function useOutsideValues(open: boolean, streaming: boolean, paperWhite: number)
 function StateRow({ label, value }: { label: string; value: string }) {
   return (
     <PanelSectionRow>
-      <Field label={label} focusable>
-        {value}
-      </Field>
+      <ValueRow label={label} value={value} focusable />
     </PanelSectionRow>
   );
 }

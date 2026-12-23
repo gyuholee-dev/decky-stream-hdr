@@ -52,6 +52,7 @@ class Controller:
         self.streaming = False
         self.missed_stream = False  # a stream that started without the plugin is still running
         self.find_unapplied: Callable[[], bool] = lambda: False  # see Events.watch_unapplied_stream
+        self.find_appid: Callable[[], Optional[str]] = lambda: None  # see Events.stream_appid
         self._stream_paper_white = 0  # the paper white the running stream started with
         # The visualization chosen in the panel. It is an override laid over whatever is drawn otherwise (Steam's
         # developer menu included), so it starts at "off" and does not reflect what others have turned on.
@@ -211,6 +212,14 @@ class Controller:
             self._apply_look_setting()
         return self.status()
 
+    def set_game_profile(self, enabled: bool) -> Dict[str, Any]:
+        """The panel's switch that gives the streamed game color settings of its own, or takes them away."""
+        with self._lock:
+            if not self.safe and self.streaming:
+                self.settings.set_profile(bool(enabled))
+                self._apply_look_setting()
+            return self.status()
+
     # -- HDR toggle ------------------------------------------------------
 
     def apply_hdr(self, enabled: bool) -> None:
@@ -249,7 +258,8 @@ class Controller:
         """Write the saved paper white where the injected library reads it."""
         self.paper_white_error = None
         try:
-            paperwhite.write_file(self.paths.paper_white, self.settings.get("paper_white"))
+            # Always the global value: a game's own is reached through the color table, like a change during a stream.
+            paperwhite.write_file(self.paths.paper_white, self.settings.get_global("paper_white"))
         except OSError as exc:
             self.paper_white_error = info_for("file_operation_failed", str(exc))
             self.log.error("Could not save the paper white: %s", exc)
@@ -430,8 +440,11 @@ class Controller:
         if streaming:
             self.missed_stream = False  # a stream with the plugin has started, so the one without it is over
         self.log.info("Streaming %s", "started" if streaming else "ended")
+        # A game with a profile of its own brings its color settings for as long as it is streamed.
+        self.settings.use_game(self.find_appid() if streaming else None)
         if streaming:
-            self._stream_paper_white = self.settings.get("paper_white")
+            # The stream is drawn with the global value (see apply_paper_white).
+            self._stream_paper_white = self.settings.get_global("paper_white")
             self.apply_look()
             self._apply_visualization()
             self._apply_render_size()
@@ -574,6 +587,8 @@ class Controller:
             "contrast": self.settings.get("contrast"),
             "gamma": self.settings.get("gamma"),
             "paper_white": self.settings.get("paper_white"),
+            "game": {"appid": self.settings.game} if self.streaming and self.settings.game else None,
+            "game_profile": self.streaming and self.settings.has_profile(),
             "wrapper": wrapper_state,
             # Two separate things, which the panel combines (see src/view.ts): whether the plugin is in place...
             "plugin": "safe" if self.safe else "error" if self.error else "ready" if wrapper_state["wrapped"] else "starting",

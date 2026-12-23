@@ -66,6 +66,7 @@ class Plugin:
         self.controller.steam_running = self.events.steam_running
         self.controller.steam_wait = self.events.seconds_to_wait
         self.controller.find_unapplied = self.events.watch_unapplied_stream
+        self.controller.find_appid = self.events.stream_appid
         if not self.controller.safe:  # in safe mode nothing is watched either
             self._begin()
             self.watcher.start()
@@ -114,6 +115,9 @@ class Plugin:
     async def set_option(self, name: str, value):
         # One thread, in the order the requests arrived: a slider held down sends many, and the last one must win.
         return await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_option, name, value)
+
+    async def set_game_profile(self, enabled: bool):
+        return await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_game_profile, enabled)
 
     async def get_stream_info(self):
         return await asyncio.get_running_loop().run_in_executor(None, self.controller.stream_info)

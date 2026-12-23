@@ -1,4 +1,5 @@
 import { PanelSectionRow, SliderField, ToggleField } from "@decky/ui";
+import { useRef } from "react";
 import options from "streamhdr-options";
 
 import { setOption, Status } from "./api";
@@ -57,9 +58,15 @@ export function OptionSlider({ name, suffix, status, view, change, label, descri
   const scale = spec.scale ?? 1; // gamma is stored in hundredths and shown as the plain number
   const shown = status[name] / scale;
   const decimals = Math.round(Math.log10(scale)); // gamma: 2 (1.00); the whole-number options: 0
+  // Steam's slider remembers the last value it reported and does not report that one again, also after the value
+  // was changed from outside (a game's profile switched on or off, Reset All Settings): the first presses back to it
+  // then only make the sound. A slider whose value changed from outside is therefore made anew.
+  const own = useRef({ value: status[name], generation: 0 });
+  if (status[name] !== own.current.value) own.current = { value: status[name], generation: own.current.generation + 1 };
   return (
     <PanelSectionRow>
       <SliderField
+        key={own.current.generation}
         label={label}
         description={<KeepAll>{description}</KeepAll>}
         value={shown}
@@ -72,6 +79,7 @@ export function OptionSlider({ name, suffix, status, view, change, label, descri
         valueSuffix={decimals > 0 ? paddingZeros(shown, decimals) : suffix}
         onChange={(next: number) => {
           const stored = Math.round(next * scale);
+          own.current.value = stored;
           change({ [name]: stored }, setOption(name, stored));
         }}
       />

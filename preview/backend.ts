@@ -14,6 +14,8 @@ export interface PreviewStatus {
   missed_stream: boolean;
   lsfg_enabled: boolean;
   upscale_enabled: boolean;
+  game?: { appid: string; name: string } | null;
+  game_profile?: boolean;
   lsfg_available: boolean;
   lsfg_state: string;
   saturation: number;
@@ -66,6 +68,23 @@ const state: PreviewStatus = {
   paper_white_error: null,
 };
 
+// Per-game settings: only the color settings. While the streamed game has its own, the panel shows and changes
+// those; the global ones stay as they were.
+export const games = [
+  { appid: "1", name: "Sample Game A: The Extraordinarily Long Adventure of the Lost Kingdom - Definitive Edition" },
+  { appid: "2", name: "샘플 게임 B: 아주 긴 이름을 가진 잃어버린 왕국의 대모험 완전판 디럭스 에디션" },
+];
+const colorNames: OptionName[] = ["paper_white", "contrast", "gamma", "saturation"];
+let gameIndex = 0;
+const profiles = new Map<string, Record<string, number>>();
+
+const profile = () => (state.streaming ? profiles.get(games[gameIndex].appid) : undefined);
+
+export function selectGame(index: number) {
+  gameIndex = index;
+  patchState({});
+}
+
 const listeners = new Set<(status: PreviewStatus) => void>();
 
 // Like the real backend's "status" event: sent when something changes that the panel did not ask for.
@@ -106,6 +125,9 @@ const frozen = (name: OptionName) => state.streaming && Boolean((options[name] a
 const handlers: Record<string, (...args: any[]) => PreviewStatus> = {
   get_status: () => ({
     ...state,
+    ...profile(),
+    game: state.streaming ? games[gameIndex] : null,
+    game_profile: profile() !== undefined,
     // The knobs below (streaming, pending, missed_stream, error) combine into the two states, as in the backend.
     plugin: state.safe ? "safe" : state.error ? "error" : state.pending ? "starting" : "ready",
     stream: state.streaming ? "applied" : state.missed_stream ? "missed" : "none",
@@ -114,8 +136,17 @@ const handlers: Record<string, (...args: any[]) => PreviewStatus> = {
   }),
   set_option: (name: OptionName, value: number | boolean) => {
     if (optionNames.includes(name) && !frozen(name)) {
-      Object.assign(state, { [name]: snap(name, value) });
+      const own = colorNames.includes(name) ? profile() : undefined;
+      Object.assign(own ?? state, { [name]: snap(name, value) });
       if (name === "hdr_enabled") followToggle();
+    }
+    return handlers.get_status();
+  },
+  set_game_profile: (enabled: boolean) => {
+    if (state.streaming) {
+      const { appid } = games[gameIndex];
+      if (!enabled) profiles.delete(appid);
+      else if (!profiles.has(appid)) profiles.set(appid, Object.fromEntries(colorNames.map((name) => [name, state[name] as number])));
     }
     return handlers.get_status();
   },
@@ -128,7 +159,10 @@ const handlers: Record<string, (...args: any[]) => PreviewStatus> = {
   },
   reset_settings: () => {
     // Everything goes back to its default, except what is frozen during a stream.
-    for (const name of optionNames) if (!frozen(name)) Object.assign(state, { [name]: defaults[name] });
+    // With a game's own settings shown, only those go back to the defaults.
+    const own = profile();
+    if (own) for (const name of colorNames) own[name] = defaults[name] as number;
+    else for (const name of optionNames) if (!frozen(name)) Object.assign(state, { [name]: defaults[name] });
     followToggle();
     return handlers.get_status();
   },

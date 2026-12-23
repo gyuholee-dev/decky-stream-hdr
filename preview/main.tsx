@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 
 import plugin from "../src/index";
 import { strings } from "../src/strings";
-import { knobs, patchState } from "./backend";
+import { games, knobs, patchState, selectGame } from "./backend";
 import { router } from "./router";
 import "./preview.css";
 import "./mock_steam.css";
@@ -84,6 +84,16 @@ function Preview() {
             }}
           />
           Streaming now
+        </label>
+        <label>
+          Streamed game
+          <select onChange={(event) => selectGame(Number(event.target.value))}>
+            {games.map((game, index) => (
+              <option key={game.appid} value={index}>
+                {game.name}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           <input

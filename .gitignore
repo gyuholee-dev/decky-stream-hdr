@@ -190,3 +190,6 @@ release/
 
 # Screenshots taken on the test devices
 screenshots/
+
+# Claude Code local settings
+.claude/

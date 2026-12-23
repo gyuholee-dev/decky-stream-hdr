@@ -31,6 +31,8 @@ export interface Status {
   hdr_active: boolean;
   lsfg_enabled: boolean;
   upscale_enabled: boolean;
+  game?: { appid: string; name?: string } | null; // the game that is streamed now (the preview names it)
+  game_profile?: boolean; // that game has color settings of its own
   lsfg_available: boolean; // frame generation is known to work
   lsfg_state: string; // "ready", or why not (see py_modules/streamhdr/lsfg.py)
   saturation: number;
@@ -58,6 +60,7 @@ export const getStatus = callable<[], Status>("get_status");
 export const exitSafeMode = callable<[], Status>("exit_safe_mode");
 export const reportSafeToast = callable<[how: string, seconds: number], void>("report_safe_toast");
 export const setOption = callable<[name: OptionName, value: number | boolean], Status>("set_option");
+export const setGameProfile = callable<[enabled: boolean], Status>("set_game_profile");
 export const resetSettings = callable<[], Status>("reset_settings");
 export const setVisualization = callable<[mode: Visualization], StreamInfo>("set_visualization");
 export const getStreamInfo = callable<[], StreamInfo>("get_stream_info");

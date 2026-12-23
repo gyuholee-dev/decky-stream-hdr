@@ -1,5 +1,5 @@
 #!/bin/sh
-# streamhdr-wrapper v10
+# streamhdr-wrapper v11
 # Installed by the StreamHDR Decky plugin in place of Steam's streaming_client.
 # The original binary is kept next to this file as streaming_client.real.
 # The __SHIM__, __FLAG__, __LSFG__ and __EVENT__ placeholders are replaced with absolute paths at install time.
@@ -91,7 +91,16 @@ if [ -n "$hotkey" ]; then
         count=$((count - 1))
     done
 fi
-# Tell the plugin a stream is starting. After exec this process becomes the client, so $$ is its pid.
+# Tell the plugin a stream is starting. After exec this process becomes the client, so $$ is its pid. The game
+# Steam names in the arguments (--appid) goes with it: read from the process just as it execs, it can be missing.
 # A failure here must never keep the client from starting.
-{ printf 'start %s\n' "$$" > "$EVENT"; } 2>/dev/null || true
+appid=""
+previous=""
+for arg in "$@"; do
+    if [ "$previous" = "--appid" ]; then
+        appid="$arg"
+    fi
+    previous="$arg"
+done
+{ printf 'start %s%s\n' "$$" "${appid:+ $appid}" > "$EVENT"; } 2>/dev/null || true
 exec "$(dirname "$0")/streaming_client.real" "$@"

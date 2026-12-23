@@ -17,7 +17,7 @@ import ctypes.util
 import logging
 import os
 import struct
-from typing import Callable, Dict, List, NamedTuple, Optional, Set
+from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 
 from .paths import Paths
 
@@ -220,11 +220,28 @@ def process_age(pid: int, proc_root: str = "/proc") -> Optional[float]:
         return None
 
 
+def parse_appid(cmdline: bytes) -> Optional[str]:
+    """The game in the streaming client's arguments (Steam gives "--appid 1234"), or None."""
+    args = cmdline.split(b"\0")
+    for name, value in zip(args, args[1:]):
+        if name == b"--appid" and value.isdigit() and int(value) > 0:
+            return value.decode("ascii")
+    return None
+
+
 def parse_start_event(text: str) -> Optional[int]:
-    """The pid in a line like "start 1234" written by the wrapper, or None."""
+    """The pid in a line like "start 1234" or "start 1234 5678" written by the wrapper, or None."""
     parts = text.split()
-    if len(parts) == 2 and parts[0] == "start" and parts[1].isdigit():
+    if len(parts) in (2, 3) and parts[0] == "start" and parts[1].isdigit():
         return int(parts[1])
+    return None
+
+
+def parse_event_appid(text: str) -> Optional[str]:
+    """The game in the wrapper's line "start <pid> <appid>", or None."""
+    parts = text.split()
+    if len(parts) == 3 and parse_start_event(text) is not None and parts[2].isdigit() and int(parts[2]) > 0:
+        return parts[2]
     return None
 
 
@@ -276,6 +293,7 @@ class Events:
         self._age_of = age_of or (lambda pid: process_age(pid, proc_root))
         self._inotify: Optional[Inotify] = None
         self._tracked_pid: Optional[int] = None
+        self._event_game: Tuple[Optional[int], Optional[str]] = (None, None)  # from the wrapper: pid, app id
         self._tracked_fd: Optional[int] = None
         self._steam_parent: Dict[int, Optional[int]] = {}  # pid -> its parent when we found it
         self._steam_info: Dict[int, str] = {}  # pid -> parent and command line, for the log
@@ -322,6 +340,20 @@ class Events:
             self._inotify.close()
             self._inotify = None
 
+    def stream_appid(self) -> Optional[str]:
+        """The app id of the game that the tracked stream shows. May be called from a worker thread."""
+        pid = self._tracked_pid
+        if pid is None:
+            return None
+        if self._event_game[0] == pid and self._event_game[1]:
+            return self._event_game[1]
+        # A stream that was already running when the plugin started: its arguments say it.
+        try:
+            with open(os.path.join(self._proc_root, str(pid), "cmdline"), "rb") as handle:
+                return parse_appid(handle.read())
+        except OSError:
+            return None
+
     # -- file events -----------------------------------------------------
 
     def _on_file_event(self, event: FileEvent) -> None:
@@ -343,10 +375,12 @@ class Events:
     def _read_stream_event(self) -> None:
         try:
             with open(self._paths.stream_event, "r", encoding="utf-8") as handle:
-                pid = parse_start_event(handle.read(256))
+                line = handle.read(256)
         except OSError:
             return
+        pid = parse_start_event(line)
         if pid is not None:
+            self._event_game = (pid, parse_event_appid(line))
             self._track(pid)
 
     def _schedule_launch_check(self) -> None:

@@ -37,7 +37,7 @@ class ParseTests(unittest.TestCase):
         self.assertIsNone(events.parse_start_event("start abc"))
         self.assertIsNone(events.parse_start_event("stop 12"))
         self.assertIsNone(events.parse_start_event(""))
-        self.assertIsNone(events.parse_start_event("start 12 34"))
+        self.assertIsNone(events.parse_start_event("start 12 34 56"))
 
 
 STEAM_CLIENT = "/h/.local/share/Steam/steamrt64/steam"

@@ -1,10 +1,11 @@
-import { ButtonItem, ConfirmModal, Field, gamepadSliderClasses, Navigation, PanelSection, PanelSectionRow, showModal, useQuickAccessVisible } from "@decky/ui";
+import { ButtonItem, ConfirmModal, Field, gamepadDialogClasses, gamepadSliderClasses, Navigation, PanelSection, PanelSectionRow, showModal, useQuickAccessVisible } from "@decky/ui";
 import { definePlugin, routerHook } from "@decky/api";
 import { useEffect, useRef } from "react";
 
 import { AnalysisTools } from "./analysis-tools";
 import { GroupHeader, usePersistentOpen } from "./collapsible";
 import { exitSafeMode, resetSettings, Status } from "./api";
+import { GameProfile } from "./game-profile";
 import { TitleView } from "./header";
 import { InfoIcon, StreamIcon } from "./icon";
 import { infoRoute, InfoPage } from "./info-page";
@@ -101,6 +102,7 @@ function ColorAdjustment({ field, locked }: { field: FieldContext; locked: boole
       <GroupHeader title={strings.colorAdjustTitle} open={open} disabled={locked} onToggle={toggle} />
       {open && (
         <>
+          {field.view.lockStreamFrozen && <GameProfile {...field} />}
           <OptionSlider {...field} name="paper_white" suffix=" nits" label={strings.paperWhiteLabel} description={strings.paperWhiteDescription} />
           <OptionSlider {...field} name="contrast" suffix="%" label={strings.contrastLabel} description={strings.contrastDescription} />
           <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />
@@ -216,6 +218,13 @@ const KEEP_SLIDER_VALUE = [sliderClasses?.DescriptionValue, sliderClasses?.Descr
   .map((name) => `.streamhdr-marker + * .${name} { min-width: max-content !important; flex-shrink: 0 !important; }`)
   .join(" ");
 
+// Every label and value in the panel stays on one line. Only explanations wrap (see KeepAll). Steam's own class
+// for a row's label is named too, in case it sets how it wraps itself.
+const fieldClasses = gamepadDialogClasses as Record<string, string> | undefined;
+const NO_WRAP = [".streamhdr-marker + *", fieldClasses?.FieldLabel && `.streamhdr-marker + * .${fieldClasses.FieldLabel}`]
+  .filter(Boolean)
+  .join(", ");
+
 // Sets the scroll padding on the panel's scrolling container while the panel is shown.
 function ScrollPadding() {
   const marker = useRef<HTMLSpanElement>(null);
@@ -239,6 +248,7 @@ function ScrollPadding() {
         ".streamhdr-marker + * { margin-bottom: 0 !important; padding-bottom: 6px !important; } .streamhdr-marker + * > :last-child > :last-child::after { display: none !important; }"}
       </style>
       <style>{KEEP_SLIDER_VALUE}</style>
+      <style>{`${NO_WRAP} { white-space: nowrap; }`}</style>
       <span ref={marker} className="streamhdr-marker" style={{ display: "none" }} />
     </>
   );
