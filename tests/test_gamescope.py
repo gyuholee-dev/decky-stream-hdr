@@ -40,6 +40,10 @@ class XpropTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, returncode, "", "boom")
         return run
 
+    def test_the_stream_screen_may_be_larger_than_the_display(self):
+        gamescope.set_game_resolution(2560, 1440, self.env_file, self.runner())
+        self.assertEqual(self.calls[0][0][-1], "1, 2560, 1440, 1")
+
     def test_set_look_command_and_environment(self):
         gamescope.set_look("/luts/a.cube", self.env_file, self.runner())
         args, kwargs = self.calls[0]

@@ -464,7 +464,8 @@ class Controller:
     def _apply_render_size(self) -> None:
         """The client draws the stream at the display's size and scales it up itself, which leaves nothing for
         gamescope's scaler (FSR, NIS, the quick menu's scaling mode and filter). When Steam's resolution limit
-        is below the display's size, the stream is shown at that size and gamescope scales it up.
+        is not the display's size, the stream is shown at that size and gamescope scales it, up or down, as it does
+        a local game.
 
         Only for a stream that the wrapper started on the second X screen: on the first one, Steam's interface
         would shrink with it."""
@@ -473,7 +474,7 @@ class Controller:
         try:
             limit = clientconfig.read_resolution_limit(os.path.dirname(os.path.dirname(self.paths.client)))
             screen = self.gs.screen_size(self.paths.gamescope_env)
-            if limit and screen and limit[0] < screen[0] and limit[1] < screen[1]:
+            if limit and screen and tuple(limit) != tuple(screen):
                 self.gs.set_game_resolution(limit[0], limit[1], self.paths.gamescope_env)
                 self._scaled_from = screen
                 self.log.info("Showing the stream at %dx%d on a %dx%d display", limit[0], limit[1], screen[0], screen[1])

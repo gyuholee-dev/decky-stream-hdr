@@ -385,6 +385,18 @@ class UpscaleTests(WrapperTestCase):
         self.start_stream(controller, second_screen=False)
         self.assertNotIn(("resolution", (2560, 1440)), self.gs.calls)
 
+    def test_a_stream_larger_than_the_display_is_scaled_down_by_gamescope(self):
+        controller = self.make()
+        self.gs.screen = (1920, 1200)
+        self.start_stream(controller)
+        self.assertIn(("resolution", (2560, 1440)), self.gs.calls)
+
+    def test_a_stream_of_the_displays_size_is_left_alone(self):
+        controller = self.make()
+        self.gs.screen = (2560, 1440)
+        self.start_stream(controller)
+        self.assertNotIn(("resolution", (2560, 1440)), self.gs.calls)
+
     def test_the_screen_gets_its_size_back_after_the_stream(self):
         controller = self.make()
         self.start_stream(controller)

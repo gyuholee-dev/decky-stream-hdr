@@ -156,7 +156,7 @@ def screen_size(env_file: str, run: Runner = subprocess.run) -> Optional[Tuple[i
 
 
 def set_game_resolution(width: int, height: int, env_file: str, run: Runner = subprocess.run) -> None:
-    """Makes gamescope run the stream's X screen at this size and scale it up to the display, with the scaling
-    mode and filter of the quick menu. It is the property Steam's game resolution setting uses; gamescope
-    undoes it when the game ends."""
-    _run_xprop(["-f", MODE_CONTROL_ATOM, "32c", "-set", MODE_CONTROL_ATOM, "%d, %d, %d, 0" % (STREAM_SERVER, width, height)], env_file, run)
+    """Makes gamescope run the stream's X screen at this size and scale it to the display, with the scaling mode
+    and filter of the quick menu. It is the property Steam's game resolution setting uses; gamescope undoes it
+    when the game ends. The last number allows a size larger than the display, which is otherwise cut down to it."""
+    _run_xprop(["-f", MODE_CONTROL_ATOM, "32c", "-set", MODE_CONTROL_ATOM, "%d, %d, %d, 1" % (STREAM_SERVER, width, height)], env_file, run)
