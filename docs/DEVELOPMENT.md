@@ -1,6 +1,6 @@
 # Development
 
-[README](../README.md) · [한국어](DEVELOPMENT.ko.md)
+[README](../README.md) · [한국어](DEVELOPMENT.ko.md) · [日本語](DEVELOPMENT.ja.md) · [简体中文](DEVELOPMENT.zh-CN.md) · [繁體中文](DEVELOPMENT.zh-TW.md)
 
 ## Development Environment
 
@@ -220,4 +220,4 @@ If the second command says the file does not exist, the original has already bee
 
 ## Multilingual Support
 
-The UI and the info page support English, Korean, Japanese, Simplified Chinese and Traditional Chinese. The texts are in `en.ts` (the reference language), `ko.ts`, `ja.ts`, `zh-CN.ts` and `zh-TW.ts` under `src/locales/`. The display language follows Steam's language setting, and unsupported languages are shown in English. Terms used by Steam follow the wording of Steam's interface in each language, and technical terms commonly used in English, such as OLED and HDR, are written in English. `src/word-breaks.ts` breaks Japanese and Chinese descriptions between words; if a term is split across lines, add it to the list in that file. To add a language, create `src/locales/<language>.ts` and register it in `src/locales/index.ts`. The info page keeps the same content as the introduction of the [README](../README.md) and its sections from "Usage" through "Known Issues" (installation is not on the info page). [Troubleshooting](TROUBLESHOOTING.md) is not copied to the info page, which points to the document on GitHub instead.
+The UI and the info page support English, Korean, Japanese, Simplified Chinese and Traditional Chinese, and the README and documents are provided in the same five languages. The texts are in `en.ts` (the reference language), `ko.ts`, `ja.ts`, `zh-CN.ts` and `zh-TW.ts` under `src/locales/`. The display language follows Steam's language setting, and unsupported languages are shown in English. Terms used by Steam follow the wording of Steam's interface in each language, and technical terms commonly used in English, such as OLED and HDR, are written in English. `src/word-breaks.ts` breaks Japanese and Chinese descriptions between words; if a term is split across lines, add it to the list in that file. To add a language, create `src/locales/<language>.ts` and register it in `src/locales/index.ts`. The info page keeps the same content as the introduction of the [README](../README.md) and its sections from "Usage" through "Known Issues" (installation is not on the info page). [Troubleshooting](TROUBLESHOOTING.md) is not copied to the info page, which points to the document on GitHub instead.

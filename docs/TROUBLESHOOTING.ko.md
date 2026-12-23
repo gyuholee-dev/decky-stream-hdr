@@ -1,6 +1,6 @@
 # 트러블슈팅
 
-[README](../README.ko.md) · [English](TROUBLESHOOTING.md)
+[README](../README.ko.md) · [English](TROUBLESHOOTING.md) · [日本語](TROUBLESHOOTING.ja.md) · [简体中文](TROUBLESHOOTING.zh-CN.md) · [繁體中文](TROUBLESHOOTING.zh-TW.md)
 
 ## 플러그인 오류 해결
 

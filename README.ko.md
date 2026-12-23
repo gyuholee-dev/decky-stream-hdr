@@ -1,6 +1,6 @@
 # StreamHDR
 
-[English](README.md)
+[English](README.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 ![Steam Remote Play 화면에서 연 StreamHDR 패널](docs/images/screenshot.png)
 

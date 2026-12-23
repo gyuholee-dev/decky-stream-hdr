@@ -1,6 +1,6 @@
 # 개발 정보
 
-[README](../README.ko.md) · [English](DEVELOPMENT.md)
+[README](../README.ko.md) · [English](DEVELOPMENT.md) · [日本語](DEVELOPMENT.ja.md) · [简体中文](DEVELOPMENT.zh-CN.md) · [繁體中文](DEVELOPMENT.zh-TW.md)
 
 ## 개발 환경
 
@@ -220,4 +220,4 @@ sudo reboot
 
 ## 다국어 지원
 
-UI와 정보 페이지는 영어, 한국어, 일본어, 중국어 간체, 중국어 번체를 지원합니다. 문구는 `src/locales/`의 `en.ts`(기준 언어), `ko.ts`, `ja.ts`, `zh-CN.ts`, `zh-TW.ts`에 있습니다. 표시 언어는 Steam의 언어 설정을 따르며, 지원하지 않는 언어는 영어로 표시합니다. Steam에서 쓰는 용어는 해당 언어의 Steam 화면 표기를 따르고, OLED와 HDR처럼 영어로 통용되는 기술 용어는 영어로 씁니다. 일본어와 중국어 설명문은 `src/word-breaks.ts`가 단어 단위로 줄바꿈합니다. 한 용어가 둘로 나뉘어 줄바꿈되면 그 파일의 목록에 추가하십시오. 새 언어를 추가하려면 `src/locales/<언어>.ts`를 만들고 `src/locales/index.ts`에 등록하십시오. 정보 페이지의 문구는 [README](../README.ko.md)의 소개 문단과 "사용 방법"부터 "알려진 문제"까지와 같은 내용으로 유지합니다(설치 방법은 정보 페이지에 없습니다). [트러블슈팅](TROUBLESHOOTING.ko.md)은 정보 페이지에 넣지 않고 GitHub 문서를 안내합니다.
+UI와 정보 페이지는 영어, 한국어, 일본어, 중국어 간체, 중국어 번체를 지원하며, README와 문서도 같은 5개 언어로 제공합니다. 문구는 `src/locales/`의 `en.ts`(기준 언어), `ko.ts`, `ja.ts`, `zh-CN.ts`, `zh-TW.ts`에 있습니다. 표시 언어는 Steam의 언어 설정을 따르며, 지원하지 않는 언어는 영어로 표시합니다. Steam에서 쓰는 용어는 해당 언어의 Steam 화면 표기를 따르고, OLED와 HDR처럼 영어로 통용되는 기술 용어는 영어로 씁니다. 일본어와 중국어 설명문은 `src/word-breaks.ts`가 단어 단위로 줄바꿈합니다. 한 용어가 둘로 나뉘어 줄바꿈되면 그 파일의 목록에 추가하십시오. 새 언어를 추가하려면 `src/locales/<언어>.ts`를 만들고 `src/locales/index.ts`에 등록하십시오. 정보 페이지의 문구는 [README](../README.ko.md)의 소개 문단과 "사용 방법"부터 "알려진 문제"까지와 같은 내용으로 유지합니다(설치 방법은 정보 페이지에 없습니다). [트러블슈팅](TROUBLESHOOTING.ko.md)은 정보 페이지에 넣지 않고 GitHub 문서를 안내합니다.

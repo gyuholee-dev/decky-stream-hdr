@@ -1,6 +1,6 @@
 # Troubleshooting
 
-[README](../README.md) · [한국어](TROUBLESHOOTING.ko.md)
+[README](../README.md) · [한국어](TROUBLESHOOTING.ko.md) · [日本語](TROUBLESHOOTING.ja.md) · [简体中文](TROUBLESHOOTING.zh-CN.md) · [繁體中文](TROUBLESHOOTING.zh-TW.md)
 
 ## Resolving Plugin Errors
 
