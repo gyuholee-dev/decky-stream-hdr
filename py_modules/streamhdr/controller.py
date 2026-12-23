@@ -250,9 +250,8 @@ class Controller:
 
     def _apply_freeze(self) -> None:
         wanted = not self._closed and self.streaming and self._menu_open and bool(self.settings.get("freeze_enabled"))
-        appid = self.find_appid() if wanted else None
-        if appid:
-            self.freezer.freeze(appid)
+        if wanted:
+            self.freezer.freeze()
         else:
             self.freezer.release()
 

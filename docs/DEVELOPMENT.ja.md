@@ -71,7 +71,6 @@ Node.js、yarn(1.x)、Python 3が必要です。注入ライブラリのビル�
     - **適用:** ストリーミング開始時にそのゲームのプロファイルがあればその値を読み書きし、終了するとGlobalの値に戻ります。`paper_white`ファイルには常にGlobalの値を書きます。注入ライブラリはレンダラー作成時にこれを読むため、ゲームのContent BrightnessはLUTのゲイン(`ゲームの値 ÷ ストリーム開始時のGlobalの値`)として適用します。
     - **初期化:** プロファイル使用中のReset All Settingsは、そのゲームのプロファイルだけを初期値に戻します。それ以外はGlobal設定だけを戻し、ゲームのプロファイルは残します。
     - **スライダー:** Steamのスライダーは最後に通知した値を再び通知しません。スイッチや初期化のようにスライダー以外で値が変わると入力が無視されるため、スライダーを作り直します(`option-fields.tsx`)。
-17. **メニュー表示中のストリーミング停止:** オンの場合、Steamメニューやクイックアクセスメニューを開いている間、ストリーミング中のゲームの`streaming_client`(`--appid`が一致するプロセス)を`SIGSTOP`で停止し、閉じると`SIGCONT`で再開します。メニューの状態はSteam UIの`MenuStore.m_eOpenSideMenu`を監視するため、Steamの更新で動作しなくなることがあります。Input Extenderも同じプロセスを停止するため、`/run/user/<uid>/`の`stream-freeze`(このプラグイン、内容はPID)と`hix-freeze`(Input Extender、読み取りのみ)を`stream-freeze.lock`の`flock`をかけた状態で扱い、相手が停止させている間は`SIGCONT`を送りません。
 
 ## オプション
 

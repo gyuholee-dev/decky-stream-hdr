@@ -71,7 +71,6 @@
     - **应用：** 串流开始时如果该游戏有配置文件，则读写其中的值，结束后重新使用 Global 值。`paper_white` 文件始终写入 Global 值。注入库在创建渲染器时读取它，因此游戏的 Content Brightness 以 LUT 增益（`游戏值 ÷ 串流开始时的 Global 值`）应用。
     - **重置：** 使用配置文件时，Reset All Settings 只将该游戏的配置文件恢复为默认值。其他情况下只重置 Global 设置，保留游戏配置文件。
     - **滑块：** Steam 的滑块不会再次上报上次上报过的值。当值通过开关或重置等滑块以外的方式变化时，输入会被忽略，因此重新创建滑块（`option-fields.tsx`）。
-17. **菜单打开时冻结串流：** 开启后，在 Steam 菜单或快捷访问菜单打开期间，用 `SIGSTOP` 暂停正在串流的游戏的 `streaming_client`（`--appid` 匹配的进程），关闭后用 `SIGCONT` 恢复。菜单状态通过监视 Steam UI 的 `MenuStore.m_eOpenSideMenu` 获得，因此 Steam 更新可能使其失效。Input Extender 也会暂停同一进程，因此在持有 `stream-freeze.lock` 的 `flock` 时处理 `/run/user/<uid>/` 中的 `stream-freeze`（本插件，内容为 PID）和 `hix-freeze`（Input Extender，只读），对方暂停期间不发送 `SIGCONT`。
 
 ## 选项
 

@@ -22,6 +22,10 @@
  *
  * With STREAMHDR_NO_HDR set, none of the above is done.
  *
+ * While the file render_pause exists and names a living process, the stream is held still behind a Steam
+ * menu: nothing is drawn, silence is played and no input is handed to the client. The client itself keeps
+ * running, because a stopped one loses its connection.
+ *
  * The gamut and range of the video textures the client creates, such as "BT.2020 HDR", are
  * written to the file host_gamut in the plugin data folder, for the plugin's panel.
  *
@@ -32,6 +36,8 @@
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <errno.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -171,9 +177,85 @@ static void follow_lsfg_config(SDL_Renderer *renderer, unsigned int frame) {
         frames_to_restore = FRAMES_VSYNC_SWITCHED;
 }
 
+/* True while the plugin holds the stream still. A file left by a plugin that was killed does not count. */
+static bool paused(void) {
+    const char *home = getenv("HOME");
+    if (!home) return false;
+    char path[512];
+    snprintf(path, sizeof path, "%s/.local/share/decky-stream-hdr/render_pause", home);
+    FILE *file = fopen(path, "r");
+    if (!file) return false;
+    int pid = 0;
+    int read = fscanf(file, "%d", &pid);
+    fclose(file);
+    return read == 1 && pid > 0 && (kill(pid, 0) == 0 || errno == EPERM);
+}
+
+typedef bool (*RenderTextureFunction)(SDL_Renderer *, void *, const void *, const void *);
+
+bool SDL_RenderTexture(SDL_Renderer *renderer, void *texture, const void *source, const void *destination) {
+    static RenderTextureFunction real = NULL;
+    if (!real) real = (RenderTextureFunction)dlsym(RTLD_NEXT, "SDL_RenderTexture");
+    if (paused()) return true;
+    return real ? real(renderer, texture, source, destination) : false;
+}
+
+typedef bool (*PutAudioStreamDataFunction)(void *, const void *, int);
+
+/* Silence goes out in place of the stream's sound, so that the audio keeps its timing. */
+bool SDL_PutAudioStreamData(void *stream, const void *data, int length) {
+    static PutAudioStreamDataFunction real = NULL;
+    static const unsigned char silence[4096];
+    if (!real) real = (PutAudioStreamDataFunction)dlsym(RTLD_NEXT, "SDL_PutAudioStreamData");
+    if (!real) return false;
+    if (!paused()) return real(stream, data, length);
+    for (int left = length; left > 0; left -= (int)sizeof silence)
+        if (!real(stream, silence, left < (int)sizeof silence ? left : (int)sizeof silence)) return false;
+    return true;
+}
+
+typedef int (*HidReadTimeoutFunction)(void *, unsigned char *, size_t, int);
+
+/* The client reads the controller itself. Reports are still read, so none pile up, but not handed on. */
+int SDL_hid_read_timeout(void *device, unsigned char *data, size_t length, int milliseconds) {
+    static HidReadTimeoutFunction real = NULL;
+    if (!real) real = (HidReadTimeoutFunction)dlsym(RTLD_NEXT, "SDL_hid_read_timeout");
+    if (!real) return -1;
+    int bytes = real(device, data, length, milliseconds);
+    return bytes > 0 && paused() ? 0 : bytes;
+}
+
+/* Key, mouse, joystick, gamepad and touch input. Devices coming and going are not input. */
+static bool is_input_event(uint32_t type) {
+    return (type >= 0x300 && type <= 0x303) || (type >= 0x400 && type <= 0x403)
+        || (type >= 0x600 && type <= 0x604) || type == 0x607
+        || (type >= 0x650 && type <= 0x652) || (type >= 0x656 && type <= 0x65A)
+        || (type >= 0x700 && type <= 0x702);
+}
+
+typedef bool (*PollEventFunction)(void *);
+
+bool SDL_PollEvent(void *event) {
+    static PollEventFunction real = NULL;
+    if (!real) real = (PollEventFunction)dlsym(RTLD_NEXT, "SDL_PollEvent");
+    if (!real) return false;
+    while (real(event)) {
+        if (!event || !is_input_event(*(uint32_t *)event) || !paused()) return true;
+    }
+    return false;
+}
+
 bool SDL_RenderPresent(SDL_Renderer *renderer) {
     static RenderPresentFunction real = NULL;
     if (!real) real = (RenderPresentFunction)dlsym(RTLD_NEXT, "SDL_RenderPresent");
+    if (paused()) {
+        static RenderPresentFunction flush = NULL;
+        if (!flush) flush = (RenderPresentFunction)dlsym(RTLD_NEXT, "SDL_FlushRenderer");
+        if (flush) flush(renderer);
+        struct timespec frame_time = {0, 16000000};  /* in place of the wait for vsync */
+        nanosleep(&frame_time, NULL);
+        return true;
+    }
     bool presented = real ? real(renderer) : false;
     static unsigned int frames = 0;
     follow_lsfg_config(renderer, frames++);

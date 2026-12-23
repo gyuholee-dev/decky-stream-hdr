@@ -71,7 +71,6 @@
     - **套用：** 串流開始時若該遊戲有設定檔，則讀寫其中的值，結束後恢復使用 Global 值。`paper_white` 檔案一律寫入 Global 值。注入函式庫在建立算繪器時讀取它，因此遊戲的 Content Brightness 以 LUT 增益（`遊戲值 ÷ 串流開始時的 Global 值`）套用。
     - **重設：** 使用設定檔時，Reset All Settings 只將該遊戲的設定檔還原為預設值。其他情況只重設 Global 設定，保留遊戲設定檔。
     - **滑桿：** Steam 的滑桿不會再次回報上次回報過的值。當值以開關或重設等滑桿以外的方式變更時，輸入會被忽略，因此重新建立滑桿（`option-fields.tsx`）。
-17. **選單開啟時凍結串流：** 開啟後，在 Steam 選單或快速存取選單開啟期間，以 `SIGSTOP` 暫停串流中遊戲的 `streaming_client`（`--appid` 相符的行程），關閉後以 `SIGCONT` 繼續。選單狀態透過監看 Steam UI 的 `MenuStore.m_eOpenSideMenu` 取得，因此 Steam 更新可能使其失效。Input Extender 也會暫停同一行程，因此在持有 `stream-freeze.lock` 的 `flock` 時處理 `/run/user/<uid>/` 中的 `stream-freeze`（本外掛程式，內容為 PID）與 `hix-freeze`（Input Extender，唯讀），對方暫停期間不傳送 `SIGCONT`。
 
 ## 選項
 

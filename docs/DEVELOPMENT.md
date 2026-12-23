@@ -71,7 +71,6 @@ Node.js, yarn (1.x) and Python 3 are required. Building the injection library ne
     - **Applying:** If the game has a profile when a stream starts, the profile's values are read and written, and the Global values are used again when it ends. The `paper_white` file always holds the Global value. The injection library reads it when the renderer is created, so a game's Content Brightness is applied as a LUT gain (`game value ÷ Global value when the stream started`).
     - **Reset:** While a profile is in use, Reset All Settings puts only that game's profile back to the defaults. Otherwise it resets only the Global settings and keeps the game profiles.
     - **Sliders:** Steam's slider does not report again the value it reported last. When a value changes by other means than the slider, such as the switch or a reset, input would be ignored, so the slider is created anew (`option-fields.tsx`).
-17. **Freezing the stream in menus:** When on, the streamed game's `streaming_client` (the process whose `--appid` matches) is stopped with `SIGSTOP` while the Steam menu or the Quick Access Menu is open, and resumed with `SIGCONT` when it closes. The menu state is observed from `MenuStore.m_eOpenSideMenu` in Steam's interface, so a Steam update can break it. Input Extender stops the same process too, so `stream-freeze` (this plugin, holding its PID) and `hix-freeze` (Input Extender, only read) in `/run/user/<uid>/` are handled under an `flock` on `stream-freeze.lock`, and no `SIGCONT` is sent while the other side holds the stream.
 
 ## Options
 
