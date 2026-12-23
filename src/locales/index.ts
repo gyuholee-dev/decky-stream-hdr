@@ -1,10 +1,13 @@
 import { en } from "./en";
 import type { LocaleStrings, ResolvedStrings } from "./types";
+import { ja } from "./ja";
 import { ko } from "./ko";
+import { zhCN } from "./zh-CN";
+import { zhTW } from "./zh-TW";
 
 // To add a language: create src/locales/<code>.ts exporting a `LocaleStrings` (texts left out
 // fall back to English), then register it here.
-export const locales: Record<string, LocaleStrings> = { en, ko };
+export const locales: Record<string, LocaleStrings> = { en, ko, ja, "zh-CN": zhCN, "zh-TW": zhTW };
 
 // Steam's own setting already holds language codes ("ko"), but its settings API names languages in
 // English ("koreana"); this table covers that second form in case a name shows up.

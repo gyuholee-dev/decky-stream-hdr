@@ -28,7 +28,7 @@ export const ko: LocaleStrings = {
   overlayHotkeyLabel: "컨트롤러 오버레이",
   overlayHotkeyAuto: "자동",
   overlayHotkeyNone: "사용 안 함",
-  profileLabel: "게임 프로필",
+  profileLabel: "프로필",
   profileGlobal: "Global",
   profileToggleLabel: "이 게임의 프로필 저장",
   resetTitle: "Reset All Settings",
