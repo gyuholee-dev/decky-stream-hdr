@@ -1,207 +1,207 @@
-# 개발 정보
+# Development
 
-[README](../README.md)
+[README](../README.md) · [한국어](DEVELOPMENT.ko.md)
 
-## 개발 환경
+## Development Environment
 
-Node.js, yarn(1.x), Python 3이 필요하고, 주입 라이브러리를 빌드하려면 Linux에서 `make`와 `gcc`가 필요합니다.
+Node.js, yarn (1.x) and Python 3 are required. Building the injection library needs `make` and `gcc` on Linux.
 
-## 테스트 환경
+## Test Environment
 
-- 클라이언트 기기: Lenovo Legion Go 2 OLED
-- 클라이언트 OS: SteamOS 3.10.1, CachyOS(2026년 12월 8일 기준: gamescope 3.17.0, 커널 7.3.7, mesa 26.3.1). 모두 게임 모드로 실행
-- 호스트: AMD Ryzen 9 9950X3D, NVIDIA RTX 5090, Windows 11 Pro 26H2, GeForce Game Ready Driver 621.47
-- 외장 디스플레이: LG 45GX950A (USB-C), Samsung G80SD (HDMI 2.1)
-- 네트워크: 2.5GbE 유선 연결, 5GHz Wi-Fi 연결, MLO를 끈 6GHz Wi-Fi 연결
-- 이외의 기기와 OS 환경에서는 플러그인이 동작하지 않거나 동작이 불안정할 수 있습니다.
+- Client device: Lenovo Legion Go 2 OLED
+- Client OS: SteamOS 3.10.1 and CachyOS (as of December 8, 2026: gamescope 3.17.0, kernel 7.3.7, mesa 26.3.1), both running in Game Mode
+- Host: AMD Ryzen 9 9950X3D, NVIDIA RTX 5090, Windows 11 Pro 26H2, GeForce Game Ready Driver 621.47
+- External displays: LG 45GX950A (USB-C), Samsung G80SD (HDMI 2.1)
+- Network: 2.5GbE wired, 5 GHz Wi-Fi, and 6 GHz Wi-Fi with MLO off
+- On other devices and operating systems the plugin may not work or may be unstable.
 
-## 설계 원칙
+## Design Principles
 
-- **수정하는 시스템 파일은 `streaming_client` 하나뿐입니다.** 원본은 항상 같은 폴더에 `streaming_client.real`로 보관하고, 플러그인을 제거하거나 Steam이 종료될 때 원래대로 되돌립니다.
-- **Steam의 파일 검사에 맞춰 설치와 복원 시점을 정합니다.** Steam은 시작할 때마다 `streaming_client`의 크기를 검사하고, 다르면 업데이트로 복원한 뒤 스스로 다시 시작합니다. 이때 플러그인이 곧바로 래퍼를 다시 씌우면 Steam이 같은 절차를 되풀이하는 순환(래퍼 복원 루프)이 생겨 게임 모드가 부팅되지 않을 수 있습니다. 그래서 Steam이 종료되면 원본을 먼저 복원하고, Steam이 시작된 뒤 일정 시간이 지나야 래퍼를 설치합니다.
-- **폴링 대신 이벤트로 동작합니다.** 파일 변경은 `inotify`로, 프로세스 종료는 `pidfd`로 감지하고 타이머로 주기 점검을 하지 않습니다. Steam이 실행되지 않는 동안에만 점검 간격을 늘려 가며 다시 확인합니다.
-- **모든 기능은 스트리밍 전용입니다.** 래퍼는 `streaming_client`에만 영향을 주고, 색 조정은 스트리밍이 시작될 때 적용했다가 끝나면 제거합니다. 로컬 게임에는 영향을 주지 않습니다.
-- **옵션 정의는 한 곳에 둡니다.** 범위, 단계, 기본값, 스트리밍 중 고정 여부를 `py_modules/streamhdr/options.json` 하나에 두고 프런트엔드, 백엔드, 브라우저 목업이 함께 읽습니다.
+- **Only one system file is modified: `streaming_client`.** The original is always kept next to it as `streaming_client.real`, and is put back when the plugin is uninstalled or Steam ends.
+- **Installation and restoration are timed around Steam's file check.** Every time Steam starts, it checks the size of `streaming_client`; if it differs, Steam repairs it as an update and restarts itself. If the plugin put the wrapper straight back, Steam would repeat this in a loop (the wrapper restore loop) and Game Mode might not boot. So the original is restored as soon as Steam ends, and the wrapper is installed only some time after Steam has started.
+- **Events instead of polling.** File changes are detected with `inotify` and process exits with `pidfd`; there is no periodic timer check. Only while Steam is not running does the plugin look again, at growing intervals.
+- **Everything is for streaming only.** The wrapper affects only `streaming_client`, and the color adjustment is applied when a stream starts and removed when it ends. Local games are not affected.
+- **Options are defined in one place.** Range, step, default and whether an option is frozen during a stream live in `py_modules/streamhdr/options.json`, read by the frontend, the backend and the browser mock-up alike.
 
-## 동작 방식
+## How It Works
 
-1. **래퍼 설치:** `streaming_client`를 `streaming_client.real`로 보관하고 같은 이름으로 쉘 스크립트(래퍼)를 둡니다. 래퍼는 `sdl_hdr_shim.so`가 있으면 항상 `LD_PRELOAD`를 겁니다. HDR Streaming 플래그(`enabled`)가 없으면 `STREAMHDR_NO_HDR`을 설정해 HDR 동작을 하지 않게 합니다. `stream_event` 파일에 `start <pid> <appid>`(`appid`는 `--appid` 인자가 있을 때만)를 기록한 뒤 원본을 `exec`합니다. 래퍼는 설정과 상관없이 설치되며, 켜짐 여부는 플래그 파일이 정합니다.
-2. **HDR 요청:** 리눅스용 Steam은 X11 위의 SDL에서 디스플레이의 HDR 여부를 물었을 때 항상 "없음"으로 답을 받아 호스트에 SDR을 요청합니다. 주입 라이브러리(`backend/src/sdl_hdr_shim.c`)가 `SDL.display.HDR_enabled` 질의에 `true`를 답해서 Steam이 HDR로 요청하게 만듭니다. 스트리밍 중에 설정이 바뀌면 클라이언트는 창의 `SDL.window.HDR_enabled`를 묻는데, 여기에도 `true`를 답해 렌더러가 SDR로 바뀌지 않게 합니다.
-3. **Content Brightness:** X11의 SDL 렌더러는 SDR 흰색 기준을 80 nits로 잡아 스트림이 어둡게 보입니다. 주입 라이브러리가 렌더러를 만들기 직전에 창 속성 `SDL.window.SDR_white_level`을 `Content Brightness ÷ 80`으로 설정합니다. 이 값은 스트림의 첫 렌더러를 만들 때 정해져 이후 렌더러에도 그대로 쓰입니다. 스트리밍 중의 변경은 렌더러가 아니라 색 조정의 LUT에 게인(`현재 값 ÷ 스트림이 시작될 때의 값`)으로 적용합니다. 렌더러의 색 게인(`SDL_SetRenderColorScale`)은 외장 모니터 등에서 화면에 반영되지 않기 때문입니다.
-4. **FSR 업스케일:** 클라이언트는 스트림을 디스플레이 크기로 직접 확대해서 그리기 때문에 gamescope의 스케일러(FSR, 퀵 메뉴의 비율 모드와 스케일링 필터)가 쓰이지 않습니다. FSR Upscaling이 켜져 있고 Steam의 해상도 제한(`localconfig.vdf`의 `ClientConfig`, 필드 2와 3)이 디스플레이 해상도보다 작으면, 스트림이 시작될 때 `GAMESCOPE_XWAYLAND_MODE_CONTROL` 속성으로 게임 해상도를 그 값으로 지정합니다. Steam의 게임 해상도 설정이 쓰는 속성이며, 스트림은 해상도 제한 크기로 그려지고 gamescope가 디스플레이 크기로 확대합니다. 이 속성은 gamescope가 게임이 끝날 때 되돌립니다.
-5. **Controller Overlay:** Steam은 게임 모드에서 이 설정을 숨기고 스트리밍 클라이언트를 `--controller-overlay-hotkey none`으로 실행합니다. Legion Go 2는 가상 키보드 때문에 기본값이 ESC로 잡혀 스트리밍 메뉴를 열 수 없었습니다. 플러그인은 Remote Play 클라이언트 설정(프로토콜 버퍼의 필드 16)을 `SteamClient.RemotePlay`로 읽고 써서 값을 Steam에 저장합니다. 퀵 액세스 패널에는 `SteamClient.RemotePlay`가 없어 패널을 연 메인 페이지(`window.opener`)에서 가져옵니다. 래퍼(v5)는 `--settingsdata`에 담긴 저장값으로 `--controller-overlay-hotkey none`을 바꿔 실행하며, 자동이거나 값이 없으면 Steam이 준 인자를 그대로 둡니다. 클라이언트가 시작할 때 한 번만 읽는 값이라 스트리밍 중에는 변경할 수 없습니다.
-6. **프레임 생성:** LSFG-VK 2(Decky LSFG-VK 0.15, DLL은 `lsfg-vk.dll`)와 LSFG-VK 1(0.12, `Lossless.dll`)을 지원하며, 설정 파일(`~/.config/lsfg-vk/conf.toml`)의 `version`으로 구분합니다. 두 버전 모두 Lossless Scaling의 `lsfg-vk` 브랜치가 필요합니다. 판정과 프로필 처리는 `py_modules/streamhdr/lsfg.py`에 있습니다.
-    - **전용 프로필:** LSFG-VK 2는 프로필 목록을 이 기기에 설치된 게임 기준으로 만들기 때문에 호스트에만 설치된 게임에는 프로필이 없습니다. 그래서 플러그인이 `StreamHDR` 프로필(`multiplier = 2`, `flow_scale = 0.8`)을 추가해 모든 스트리밍에 씁니다. LSFG-VK의 목록에는 `active_in`에 숫자 ID가 하나 있는 프로필이 나타나므로, 이 기기의 게임이 아닌 non-Steam 범위의 ID(`4058817317`)를 넣습니다. 이미 있는 프로필의 설정은 덮어쓰지 않고 `active_in`이 없을 때만 채우며, 파일의 나머지는 건드리지 않습니다. 플러그인을 제거하면 이 프로필만 삭제합니다. LSFG-VK 1은 LSFG-VK가 선택해 둔 `current_profile`을 그대로 씁니다.
-    - **가능 여부 판정:** 동작하지 않는 DLL을 만난 LSFG-VK는 프로그램을 종료시키고, 스트리밍 클라이언트가 이렇게 끝나면 시스템 전체가 멈춥니다. 그래서 모든 조건이 확인될 때만 켜고, 하나라도 어긋나면 스위치와 관계없이 끈 뒤 패널에 사유를 표시합니다.
+1. **Installing the wrapper:** `streaming_client` is kept as `streaming_client.real`, and a shell script (the wrapper) takes its name. The wrapper always sets `LD_PRELOAD` if `sdl_hdr_shim.so` exists. Without the HDR Streaming flag (`enabled`) it sets `STREAMHDR_NO_HDR`, which turns the HDR behavior off. It writes `start <pid> <appid>` (`appid` only when there is an `--appid` argument) to the `stream_event` file and then `exec`s the original. The wrapper is installed whatever the settings are; flag files decide what is switched on.
+2. **Requesting HDR:** When Linux Steam asks SDL on X11 whether the display is HDR, the answer is always "no", so it requests SDR from the host. The injection library (`backend/src/sdl_hdr_shim.c`) answers `true` to the `SDL.display.HDR_enabled` query, which makes Steam request HDR. When settings change during a stream the client asks for the window's `SDL.window.HDR_enabled`; that is answered `true` as well, so the renderer does not fall back to SDR.
+3. **Content Brightness:** SDL's renderer on X11 takes 80 nits as SDR white, so the stream looks dark. Right before the renderer is created, the injection library sets the window property `SDL.window.SDR_white_level` to `Content Brightness ÷ 80`. The value is fixed when the first renderer of the stream is created and is used for every later renderer. A change during the stream is not applied to the renderer but to the color adjustment LUT, as a gain (`current value ÷ value when the stream started`). The renderer's color scale (`SDL_SetRenderColorScale`) does not reach the screen on external monitors and some other paths.
+4. **FSR upscaling:** The client draws the stream at the display's size by itself, so gamescope's scaler (FSR, and the Quick Access Menu's scaling mode and scaling filter) is not used. When FSR Upscaling is on and Steam's resolution limit (`ClientConfig` in `localconfig.vdf`, fields 2 and 3) is smaller than the display resolution, the game resolution is set to that value with the `GAMESCOPE_XWAYLAND_MODE_CONTROL` property when a stream starts. It is the property Steam's game resolution setting uses; the stream is drawn at the size of the resolution limit and gamescope scales it up to the display size. gamescope undoes the property when the game ends.
+5. **Controller Overlay:** In Game Mode, Steam hides this setting and starts the streaming client with `--controller-overlay-hotkey none`. On the Legion Go 2 the default was ESC because of the virtual keyboard, so the streaming menu could not be opened. The plugin reads and writes the Remote Play client config (field 16 of the protocol buffer) through `SteamClient.RemotePlay` and stores the value in Steam. The Quick Access panel has no `SteamClient.RemotePlay`, so it is taken from the main page that opened the panel (`window.opener`). The wrapper (v5) replaces `--controller-overlay-hotkey none` with the saved value in `--settingsdata`; with Auto or no value, the argument Steam gave is left as it is. The client reads the value only once when it starts, so it can't be changed while streaming.
+6. **Frame generation:** LSFG-VK 2 (Decky LSFG-VK 0.15, DLL `lsfg-vk.dll`) and LSFG-VK 1 (0.12, `Lossless.dll`) are supported, told apart by the `version` of the configuration file (`~/.config/lsfg-vk/conf.toml`). Both need the `lsfg-vk` branch of Lossless Scaling. The verdict and the profile handling are in `py_modules/streamhdr/lsfg.py`.
+    - **Dedicated profile:** LSFG-VK 2 builds its profile list from the games installed on this device, so a game installed only on the host has no profile. The plugin therefore adds a `StreamHDR` profile (`multiplier = 2`, `flow_scale = 0.8`) and uses it for every stream. LSFG-VK's list shows profiles with one numeric ID in `active_in`, so an ID in the non-Steam range that is not a game on this device (`4058817317`) is put there. Settings of an existing profile are not overwritten, `active_in` is filled only when missing, and the rest of the file is not touched. Uninstalling the plugin deletes only this profile. With LSFG-VK 1, the `current_profile` selected in LSFG-VK is used.
+    - **Availability:** LSFG-VK that meets a DLL it can't work with ends the program, and when the streaming client ends this way the whole system freezes. So frame generation is turned on only when every condition is confirmed; if any fails, it is turned off whatever the switch says and the reason is shown in the panel.
 
-        | 사유 | 조건 |
+        | Reason | Condition |
         |---|---|
-        | `lsfg_missing` | LSFG-VK의 Vulkan 레이어 목록 파일이나 라이브러리가 없음 |
-        | `config_missing` | 설정 파일이나 `version`이 없음 (LSFG-VK 1은 `current_profile`이 없는 경우 포함) |
-        | `engine_mismatch` | 설정의 버전과 설치된 LSFG-VK의 버전이 다름 |
-        | `ls_missing` | Lossless Scaling이 없음 |
-        | `ls_updating` | `appmanifest`의 `StateFlags`가 `4`(설치 완료)가 아님 |
-        | `ls_branch` | `BetaKey`가 `lsfg-vk`가 아님 |
-        | `dll_missing` | DLL 파일이 없음 (설정의 `dll` 경로, 없으면 Lossless Scaling 폴더) |
-        | `probe_failed` | LSFG-VK 1 전용. `vulkaninfo`로 확인했을 때 셰이더 추출에 실패함 |
-        | `steam_restart` | 실행 중인 Steam의 실행 환경에 LSFG-VK의 레이어가 없음. Steam은 시작할 때 설치되어 있던 Vulkan 레이어만 제공하므로, 그 뒤에 설치한 LSFG-VK는 Steam을 재시작해야 스트리밍에 적용됨 |
+        | `lsfg_missing` | LSFG-VK's Vulkan layer manifest or library is missing |
+        | `config_missing` | No configuration file or `version` (with LSFG-VK 1, also no `current_profile`) |
+        | `engine_mismatch` | The configuration's version differs from the installed LSFG-VK's |
+        | `ls_missing` | Lossless Scaling is not installed |
+        | `ls_updating` | `StateFlags` in the `appmanifest` is not `4` (fully installed) |
+        | `ls_branch` | `BetaKey` is not `lsfg-vk` |
+        | `dll_missing` | The DLL file is missing (the configuration's `dll` path, else the Lossless Scaling folder) |
+        | `probe_failed` | LSFG-VK 1 only. A check with `vulkaninfo` failed to extract the shaders |
+        | `steam_restart` | LSFG-VK's layer is not in the runtime environment of the running Steam. Steam offers only the Vulkan layers installed when it started, so a LSFG-VK installed later applies to streams only after Steam is restarted |
 
-        판정은 플러그인이 로드될 때, 패널을 열 때, Frame Generation을 바꿀 때, 감시 파일이 바뀔 때, 스트리밍 클라이언트가 실행될 때 다시 합니다. 스트리밍 중에는 하지 않습니다.
-    - **플래그와 재확인:** 켤 수 있으면 `lsfg` 플래그의 첫 줄에 버전(`v1` 또는 `v2`), 이어지는 줄에 확인한 라이브러리와 DLL의 `경로|크기|수정 시각`을 씁니다. 래퍼는 스트리밍 시작 직전에 이 값을 다시 비교해 하나라도 다르면 프레임 생성 없이 시작합니다. 래퍼는 Steam의 실행 환경 안에서 실행되므로 그 안의 레이어 목록(`/usr/lib/pressure-vessel/overrides/share/vulkan/implicit_layer.d`)도 확인합니다. 백엔드는 `steamrt64/steam` 프로세스의 `/proc/<pid>/root`를 통해 같은 목록을 읽으며, 읽을 수 없으면 이 조건으로는 끄지 않습니다.
-    - **적용:** 래퍼는 LSFG-VK 2에는 `LSFGVK_PROFILE=StreamHDR`, LSFG-VK 1에는 `LSFG_PROCESS=<current_profile>`을 지정하고 `STREAMHDR_LSFG=1`을 설정합니다. 프레임 생성을 켜지 않는 스트리밍에는 `DISABLE_LSFGVK=1`을 지정합니다. LSFG-VK 2는 모든 Vulkan 프로그램에 적용되는 레이어이기 때문입니다.
-    - **스트리밍 중 설정 변경:** LSFG-VK는 설정이 바뀌면 앱이 swapchain을 다시 만들어야 새 값을 읽는데 스트리밍 클라이언트는 다시 만들지 않습니다. `STREAMHDR_LSFG`가 있으면 주입 라이브러리가 설정 파일(`LSFGVK_CONFIG`, `LSFG_CONFIG` 또는 기본 경로)의 변경을 보고 수직 동기를 잠깐 전환해 다시 만들게 합니다.
-7. **색역 기록:** 주입 라이브러리가 클라이언트가 만드는 영상(YCbCr) 텍스처의 색역과 전달 함수를 `host_gamut` 파일에 기록합니다.
-8. **설치 시점:** 래퍼는 Steam이 실행 중일 때만 설치합니다. 원본이 깨끗하게 있었다면(플러그인이 로드될 때 원본이었거나 Steam 종료 때 복원했다면) Steam이 시작된 지 15초 뒤에 설치합니다. 래퍼가 남은 채 Steam이 시작됐을 수 있는 경우(강제 전원 차단 등)에는 Steam이 파일을 복원하고 다시 시작하는 시간을 고려해 30초를 기다립니다. 이 시간 안에 패널에서 설정을 바꿔도 바로 설치하지 않고 설정만 저장합니다. 래퍼와 주입 라이브러리가 설치되어 오류와 안전 모드가 아닌 상태를 "준비됨"으로 봅니다.
-9. **Steam 종료 시 복원:** `steamrt64/steam` 프로세스를 `pidfd`로 지켜보다가 Steam 최상위 클라이언트가 끝나면 즉시 원본을 복원합니다. 이미 실행 중인 Steam 클라이언트가 띄운 하위 프로세스(게임을 종료할 때 끝나는 프로세스 등)는 부모가 살아 있으므로 Steam 종료로 보지 않습니다. 이 경우에 복원하면 Steam이 계속 실행 중인데도 래퍼가 빠져, 다시 설치되는 15초 동안 플러그인이 준비되지 않고 그사이 시작한 스트리밍에는 적용되지 않기 때문입니다. 프로세스가 끝날 때마다 그 프로세스의 부모와 명령줄 앞부분을 로그에 남깁니다.
-10. **스트리밍 감지:** 래퍼가 쓰는 `stream_event`를 읽어 스트림의 시작을 알고, 그 프로세스의 종료는 `pidfd`로 받습니다. 시작과 종료는 `status` 이벤트로 패널에 전달되어 알림 박스와 옵션 잠금에 쓰입니다. 래퍼가 설치되기 전에 시작한 스트림은 `inotify`로 `streaming_client` 파일을 여는 것을 감지하고 1초 뒤 실행 중인 클라이언트의 라이브러리 목록에 주입 라이브러리가 있는지 확인해 찾습니다. 없으면 `status`의 `stream`을 "적용 안 됨"(`missed`)으로 알리고, 그 프로세스의 종료도 `pidfd`로 받습니다.
-11. **색 조정:** Contrast, Gamma, Saturation과 Content Brightness의 변경분(게인)으로 17×17×17 3D LUT(`.cube`)를 만들어 gamescope의 `GAMESCOPE_COLOR_LOOK_PQ` 속성에 `xprop`으로 지정합니다. 설정 조합마다 `look_pq_s###_c###_g###_p###.cube` 파일을 쓰고 나머지는 정리하며, 세 값이 모두 기본값이고 게인이 1이면 속성을 제거합니다. `xprop`이 필요하며(SteamOS에는 기본 포함) 없으면 색 조정과 스트리밍 중의 Content Brightness 변경을 적용하지 못하고 오류 박스를 띄웁니다. HDR 스트리밍 자체와 스트림이 시작될 때의 Content Brightness는 `xprop`을 쓰지 않습니다.
-12. **분석 도구:** HDR 디버그 시각화는 gamescope의 `GAMESCOPE_DEBUG_HDR_HEATMAP`, `GAMESCOPE_RESHADE_EFFECT`(`lilium__hdr_analysis.fx`) 속성으로 켜고 끄며, 스트리밍이 시작될 때 적용해 끝나면 제거합니다. 스트림 정보는 클라이언트 로그(`/tmp/streaming_client.log`)와 Steam의 `console-linux.txt`, `host_gamut` 파일에서 읽습니다.
-13. **반복 복원 방지:** Steam이 원본을 10분 안에 3번 복원하면 재설치를 멈추고 오류 박스를 띄웁니다. HDR Streaming을 바꾸거나 플러그인을 다시 로드하면 다시 시도합니다.
-14. **안전 모드:** 플러그인 로드나 Steam 종료부터 래퍼를 설치하기 전까지(길어도 5분) 볼륨 + 키가 있는 입력 장치(`/dev/input/event*`)를 지켜봅니다. 3초 이상 눌리면 `safe_mode` 파일을 만들고 원본을 복원한 뒤 이벤트 감시를 멈춥니다. 다른 프로그램이 장치를 독점해도 알 수 있도록 감시하는 동안에는 1초마다 키 상태를 확인합니다. 해제하면 파일을 지우고 평소처럼 설치 대기를 시작합니다.
-15. **토스트:** 플러그인이 띄우는 토스트는 세 가지입니다. 안전 모드와 준비 완료 토스트는 Steam 화면이 뜬 뒤에 띄웁니다(Steam의 서비스 준비 신호 `App.WaitForServicesInitialized`의 5초 뒤, 신호가 없으면 20초 뒤). 이 대기는 플러그인이 로드될 때 한 번만 시작합니다.
-    - **안전 모드:** 안전 모드로 시작하면 한 번 띄웁니다.
-    - **적용 안 됨:** 래퍼가 설치되기 전에 스트리밍을 시작한 것을 감지하는 즉시 띄웁니다. 화면 대기 없이 띄우며, 패널이 닫혀 있어도 띄웁니다. 안전 모드에서는 띄우지 않습니다.
-    - **준비 완료:** Steam이 시작된 뒤 플러그인이 처음 준비되면 한 번 띄웁니다. Steam 창에 표시를 남기므로 플러그인을 다시 로드해도 반복되지 않고, Steam을 재시작하면 다시 띄웁니다. 스트리밍 중에는 띄우지 않고, 스트리밍이 끝난 뒤 2초가 지나면 띄웁니다. 준비 전에 시작한 스트리밍이 준비되기 전에 끝났다면 준비되는 즉시 띄웁니다. 띄우기 직전에 상태를 다시 조회해 스트리밍 중이거나 준비 상태가 아니면 띄우지 않고 다음 상태 변경 때 다시 판정합니다.
-16. **게임별 프로필:** 게임마다 Content Brightness, Contrast, Gamma, Saturation을 따로 저장합니다. 다른 옵션은 항상 Global 값입니다.
-    - **게임 구분:** 래퍼가 `stream_event`에 적어 보낸 `--appid`를 씁니다. 프로세스의 명령줄은 `exec` 직후에 읽으면 아직 없을 수 있기 때문입니다. 플러그인이 로드되기 전부터 실행 중인 스트림은 `/proc/<pid>/cmdline`에서 읽습니다. 게임을 알 수 없으면 프로필 메뉴를 표시하지 않습니다. 게임 이름은 Steam 라이브러리(`appStore`)에서 읽습니다.
-    - **저장:** `settings.json`의 `games`에 appid별로 네 값을 둡니다. 스위치를 켜면 현재 Global 값을 복사해 만들고, 끄면 삭제합니다. 스위치는 스트리밍 중에만 표시되며 안전 모드에서는 동작하지 않습니다.
-    - **적용:** 스트리밍이 시작될 때 그 게임의 프로필이 있으면 프로필의 값을 읽고 쓰며, 끝나면 Global 값을 다시 사용합니다. `paper_white` 파일에는 항상 Global 값을 씁니다. 주입 라이브러리는 이 값을 렌더러를 만들 때 읽으므로, 게임의 Content Brightness는 LUT의 게인(`게임 값 ÷ 스트림이 시작될 때의 Global 값`)으로 적용합니다.
-    - **초기화:** 프로필을 사용 중이면 Reset All Settings는 그 게임의 프로필만 기본값으로 되돌립니다. 그 외에는 Global 설정만 되돌리고 게임 프로필은 남깁니다.
-    - **슬라이더:** Steam의 슬라이더는 마지막으로 알린 값을 다시 알리지 않습니다. 스위치나 초기화처럼 슬라이더 조작이 아닌 방법으로 값이 바뀌면 입력이 무시되므로 슬라이더를 새로 만듭니다(`option-fields.tsx`).
+        The verdict is made again when the plugin loads, the panel opens, Frame Generation is changed, a watched file changes, and the streaming client starts. It is not made while streaming.
+    - **Flag and recheck:** When it can be turned on, the version (`v1` or `v2`) is written to the first line of the `lsfg` flag, and `path|size|modification time` of the checked library and DLL to the following lines. Right before the stream starts, the wrapper compares these again and starts without frame generation if any differs. The wrapper runs inside Steam's runtime environment, so it also checks the layer list there (`/usr/lib/pressure-vessel/overrides/share/vulkan/implicit_layer.d`). The backend reads the same list through `/proc/<pid>/root` of the `steamrt64/steam` process, and does not turn frame generation off on this condition if it can't be read.
+    - **Applying:** The wrapper sets `LSFGVK_PROFILE=StreamHDR` for LSFG-VK 2 or `LSFG_PROCESS=<current_profile>` for LSFG-VK 1, along with `STREAMHDR_LSFG=1`. For a stream without frame generation it sets `DISABLE_LSFGVK=1`, because LSFG-VK 2 is a layer that applies to every Vulkan program.
+    - **Settings changed while streaming:** LSFG-VK reads new values only when the application recreates its swapchain, which the streaming client does not do. With `STREAMHDR_LSFG` set, the injection library watches the configuration file (`LSFGVK_CONFIG`, `LSFG_CONFIG` or the default path) and briefly toggles vsync to force it.
+7. **Recording the gamut:** The injection library writes the gamut and transfer function of the video (YCbCr) textures the client creates to the `host_gamut` file.
+8. **When it installs:** The wrapper is installed only while Steam is running. If the original was in place cleanly (it was the original when the plugin loaded, or the plugin restored it when Steam ended), it goes in 15 seconds after Steam starts. If Steam may have started with the wrapper still there (after a forced power-off, for example), the plugin waits 30 seconds, allowing for Steam repairing the file and restarting. A setting changed in the panel during this time is only saved, not installed at once. The plugin counts as ready when the wrapper and the injection library are installed and neither an error nor safe mode is set.
+9. **Restoring when Steam ends:** The `steamrt64/steam` processes are watched with `pidfd`, and the original is restored as soon as Steam's top-level client ends. A process started by a Steam client that is still running (the one that ends when you quit a game, for example) has a living parent, so it is not taken for the end of Steam. Restoring then would take the wrapper out of a Steam that is still running; the plugin would not be ready for the 15 seconds it takes to install it again, and a stream started in between would not get the plugin. Each time a process ends, its parent and the start of its command line are written to the log.
+10. **Detecting streams:** The start of a stream is read from the `stream_event` file the wrapper writes, and the end of that process comes from `pidfd`. Both are sent to the panel as `status` events and drive the notice boxes and option locking. A stream that started before the wrapper was installed is found by watching with `inotify` for the opening of the `streaming_client` file; one second later, the library list of the running client is checked for the injection library. If it is missing, `stream` in `status` becomes "not applied" (`missed`), and the end of that process also comes from `pidfd`.
+11. **Color adjustment:** A 17×17×17 3D LUT (`.cube`) is built from Contrast, Gamma and Saturation and the change in Content Brightness (the gain), and set on gamescope's `GAMESCOPE_COLOR_LOOK_PQ` property with `xprop`. Each combination gets a `look_pq_s###_c###_g###_p###.cube` file and the others are cleaned up; with all three values at their defaults and the gain at 1, the property is removed. `xprop` is required (SteamOS includes it); without it the color adjustment and changes to Content Brightness during a stream can't be applied and an error box is shown. HDR streaming itself and Content Brightness at the start of a stream do not use `xprop`.
+12. **Analysis tools:** The HDR debug visualization is switched with gamescope's `GAMESCOPE_DEBUG_HDR_HEATMAP` and `GAMESCOPE_RESHADE_EFFECT` (`lilium__hdr_analysis.fx`) properties; it is applied when a stream starts and removed when it ends. Stream information is read from the client log (`/tmp/streaming_client.log`), Steam's `console-linux.txt` and the `host_gamut` file.
+13. **Preventing repeated restores:** If Steam restores the original three times within 10 minutes, reinstallation stops and an error box is shown. Switching HDR Streaming or reloading the plugin tries again.
+14. **Safe mode:** From the plugin loading or Steam ending until the wrapper is installed (at most 5 minutes), the input devices that have a Volume + key (`/dev/input/event*`) are watched. If the key is held for 3 seconds or more, the `safe_mode` file is created, the original is restored and event watching stops. The key state is also checked every second while watching, so that a device grabbed by another program is still seen. Ending safe mode removes the file and starts the usual wait for installation.
+15. **Toasts:** The plugin shows three toasts. The safe mode and ready toasts are shown once Steam's screen is up (5 seconds after Steam's signal that its services are ready, `App.WaitForServicesInitialized`, or after 20 seconds without the signal). This wait starts once, when the plugin loads.
+    - **Safe mode:** Shown once when the plugin starts in safe mode.
+    - **Not applied:** Shown as soon as a stream that started before the wrapper was installed is detected. It is shown without waiting for the screen, even when the panel is closed, and not in safe mode.
+    - **Ready:** Shown once when the plugin first becomes ready after Steam has started. A mark is kept on Steam's window, so reloading the plugin does not repeat it, while restarting Steam shows it again. It is not shown while a stream is running; it is shown 2 seconds after a stream has ended. If a stream that started before the plugin was ready ended before it became ready, it is shown as soon as the plugin is ready. Right before showing it, the state is queried again; if a stream is running or the plugin is not ready, it is not shown and the check is made again at the next status change.
+16. **Per-game profiles:** Content Brightness, Contrast, Gamma and Saturation are saved per game. The other options are always the Global values.
+    - **Identifying the game:** The `--appid` the wrapper writes to `stream_event` is used, because a process's command line may not be there yet right after `exec`. For a stream already running before the plugin loaded, it is read from `/proc/<pid>/cmdline`. If the game is unknown, the profile menu is not shown. The game's name is read from the Steam library (`appStore`).
+    - **Storage:** The four values are kept per appid under `games` in `settings.json`. Turning the switch on copies the current Global values; turning it off deletes them. The switch is shown only while streaming and does not work in safe mode.
+    - **Applying:** If the game has a profile when a stream starts, the profile's values are read and written, and the Global values are used again when it ends. The `paper_white` file always holds the Global value. The injection library reads it when the renderer is created, so a game's Content Brightness is applied as a LUT gain (`game value ÷ Global value when the stream started`).
+    - **Reset:** While a profile is in use, Reset All Settings puts only that game's profile back to the defaults. Otherwise it resets only the Global settings and keeps the game profiles.
+    - **Sliders:** Steam's slider does not report again the value it reported last. When a value changes by other means than the slider, such as the switch or a reset, input would be ignored, so the slider is created anew (`option-fields.tsx`).
 
-## 옵션
+## Options
 
-| 옵션 | 기본값 | 범위 | 비고 |
+| Option | Default | Range | Notes |
 |---|---|---|---|
-| HDR Streaming | 켬 | 켬 / 끔 | 스트리밍 중 변경 불가, 다음 접속부터 적용 |
-| FSR Upscaling | 켬 | 켬 / 끔 | 스트리밍 중 변경 불가, 다음 접속부터 적용 |
-| Frame Generation | 끔 | 켬 / 끔 | LSFG-VK와 Lossless Scaling 필요, 조건이 맞지 않으면 끔, 스트리밍 중 변경 불가, 다음 접속부터 적용 |
-| Controller Overlay | 자동 | 자동 / Start / Back / Guide / Y / 사용 안 함 | Steam의 Remote Play 클라이언트 설정에 저장(플러그인 설정 파일에 저장하지 않음), 스트리밍 중 변경 불가, 다음 접속부터 적용 |
-| Content Brightness | 200 nits | 80 ~ 480 nits, 10 nits 단위 | 스트리밍 중 변경 가능 |
-| Contrast | 100% | 0 ~ 200%, 5 단위 | 스트리밍 중 변경 가능 |
-| Gamma | 1.00 | 0.50 ~ 2.00, 0.05 단위 | 스트리밍 중 변경 가능 |
-| Saturation | 100% | 0 ~ 200%, 5 단위 | 스트리밍 중 변경 가능 |
+| HDR Streaming | On | On / Off | Can't be changed while streaming; applies from the next connection |
+| FSR Upscaling | On | On / Off | Can't be changed while streaming; applies from the next connection |
+| Frame Generation | Off | On / Off | Requires LSFG-VK and Lossless Scaling; off when the conditions are not met; can't be changed while streaming; applies from the next connection |
+| Controller Overlay | Auto | Auto / Start / Back / Guide / Y / Disabled | Stored in Steam's Remote Play client config, not in the plugin's settings file; can't be changed while streaming; applies from the next connection |
+| Content Brightness | 200 nits | 80 - 480 nits, steps of 10 | Can be changed while streaming |
+| Contrast | 100% | 0 - 200%, steps of 5 | Can be changed while streaming |
+| Gamma | 1.00 | 0.50 - 2.00, steps of 0.05 | Can be changed while streaming |
+| Saturation | 100% | 0 - 200%, steps of 5 | Can be changed while streaming |
 
-Content Brightness, Contrast, Gamma, Saturation은 게임별 프로필에 따로 저장할 수 있습니다. Reset All Settings는 플러그인의 옵션을 기본값으로 되돌리며(게임별 프로필을 사용 중이면 그 프로필만), 스트리밍 중에는 변경할 수 없는 옵션(HDR Streaming, FSR Upscaling, Frame Generation)은 그대로 둡니다. Controller Overlay와 HDR 디버그 시각화는 초기화 대상이 아닙니다.
+Content Brightness, Contrast, Gamma and Saturation can also be saved in a per-game profile. Reset All Settings puts the plugin's options back to their defaults (only that profile while a per-game profile is in use), leaving the options that can't be changed while streaming (HDR Streaming, FSR Upscaling, Frame Generation) as they are. Controller Overlay and the HDR debug visualization are not part of the reset.
 
-## 밝기 계산
+## Brightness Calculation
 
-Windows 호스트와 SteamOS 3.10.1에서 테스트한 내용입니다. 스트림의 밝기는 다음 순서로 정해집니다.
+Tested with a Windows host and SteamOS 3.10.1. The brightness of the stream is decided in this order.
 
-1. 호스트 게임이 HDR 콘텐츠의 휘도를 정합니다(게임 설정의 최대 밝기 등).
-2. 호스트 Windows의 SDR 콘텐츠 밝기(슬라이더 값 s)가 스트림의 기준 흰색을 `80 + 4 × s` nits로 정합니다. 슬라이더 50이면 280 nits입니다.
-3. 클라이언트는 이 기준 흰색을 Content Brightness로 다시 그립니다. 콘텐츠 휘도가 `Content Brightness ÷ 호스트 기준 흰색`배가 되며, 이 비를 PW 보정이라고 부릅니다. 호스트의 SDR 콘텐츠 밝기가 50이고 Content Brightness가 기본값 200 nits이면 PW 보정은 200 nits ÷ 280 nits ≈ 0.71입니다. 호스트의 SDR 콘텐츠 밝기를 낮추면 PW 보정이 커져 밝아지고, 높이면 어두워집니다.
-4. gamescope가 밝기 슬라이더의 게인을 곱해 그립니다.
+1. The host game decides the luminance of the HDR content (its maximum brightness setting and so on).
+2. The host's Windows SDR content brightness (slider value s) sets the stream's reference white to `80 + 4 × s` nits. A slider value of 50 gives 280 nits.
+3. The client draws this reference white again as the Content Brightness. The content luminance is multiplied by `Content Brightness ÷ host reference white`; this ratio is called the PW correction. With the host's SDR content brightness at 50 and Content Brightness at the default 200 nits, the PW correction is 200 nits ÷ 280 nits ≈ 0.71. Lowering the host's SDR content brightness raises the correction and makes the picture brighter; raising it makes it darker.
+4. gamescope multiplies by the gain of the brightness slider and draws it.
 
-게임의 최대 밝기와 페이퍼 화이트는 호스트의 콘텐츠만 바꿀 뿐 PW 보정은 바꾸지 않습니다.
+The game's maximum brightness and paper white change only the host's content, not the PW correction.
 
-### 렌더링 제한값
+### Rendering Limit
 
-렌더링 제한값은 실제 디스플레이에 몇 휘도로 표시되는지와는 상관없이, HDR 콘텐츠가 가질 수 있는 최대 휘도값의 제한입니다. 이 값을 넘는 콘텐츠 휘도는 모두 같은 흰색으로 그려져 클리핑이 생깁니다. 렌더링 제한값은 밝기 슬라이더의 게인에 반비례해 `약 1850 nits ÷ 게인`이며, 측정 오차는 약 ±5%입니다.
+The rendering limit is the limit on the highest luminance HDR content can have, regardless of how many nits the display actually shows. Content above it is all drawn as the same white, which causes clipping. The limit is inversely proportional to the gain of the brightness slider, `about 1850 nits ÷ gain`, with a measurement error of about ±5%.
 
-| 밝기 슬라이더 | 게인 | 렌더링 제한값 |
+| Brightness slider | Gain | Rendering limit |
 |---|---|---|
-| 100 | 3.0 | 약 617 nits |
-| 88 | 2.395 | 약 772 nits |
-| 80 | 1.945 | 약 951 nits |
-| 76 | 1.753 | 약 1055 nits |
+| 100 | 3.0 | about 617 nits |
+| 88 | 2.395 | about 772 nits |
+| 80 | 1.945 | about 951 nits |
+| 76 | 1.753 | about 1055 nits |
 
-호스트 콘텐츠 휘도에 PW 보정을 곱한 값이 렌더링 제한값을 넘으면 클리핑이 생깁니다. 호스트의 SDR 콘텐츠 밝기 50, Content Brightness 200 nits에서 호스트 게임의 최대 밝기가 800 nits이면 콘텐츠 값이 약 571 nits라 슬라이더 100에서 클리핑이 없고, 1000 nits이면 약 714 nits라 클리핑이 생깁니다.
+Clipping occurs when the host's content luminance multiplied by the PW correction exceeds the rendering limit. With the host's SDR content brightness at 50 and Content Brightness at 200 nits, a host game with a maximum brightness of 800 nits gives a content value of about 571 nits, so there is no clipping at slider 100; at 1000 nits it is about 714 nits and clipping occurs.
 
-## 파일 구조
+## File Structure
 
 ```
-plugin.json, package.json    플러그인 정보와 빌드 설정 (version의 기준은 package.json)
-main.py                      백엔드 진입점 (모듈에 위임)
-py_modules/streamhdr/        백엔드
-  options.json               옵션 정의의 단일 출처
-  options.py                 옵션 읽기와 값 검증
-  controller.py              설정, 래퍼, gamescope를 묶어 상태와 옵션 변경을 처리
-  wrapper.py                 래퍼 설치, 점검, 복원
-  streaming_client.sh.tmpl   래퍼 스크립트 템플릿
-  clientconfig.py            Steam의 Remote Play 클라이언트 설정(localconfig.vdf)에서 해상도 제한 읽기
-  events.py                  inotify와 pidfd 이벤트 (파일 변경, 스트리밍과 Steam의 시작·종료)
-  safemode.py                안전 모드 진입 키 감지
-  look.py                    대비·감마·채도 LUT 생성
-  gamescope.py               gamescope 환경 읽기, xprop 속성 설정과 제거
-  paperwhite.py              Content Brightness 값 파일
-  lsfg.py                    프레임 생성 가능 여부 판정과 LSFG-VK 전용 프로필
-  streaminfo.py              분석 도구의 스트림 정보 읽기
+plugin.json, package.json    plugin information and build settings (package.json holds the version)
+main.py                      backend entry point (hands over to the modules)
+py_modules/streamhdr/        backend
+  options.json               the single source of the option definitions
+  options.py                 reading options and checking values
+  controller.py              ties settings, wrapper and gamescope together; handles status and option changes
+  wrapper.py                 installing, checking and restoring the wrapper
+  streaming_client.sh.tmpl   template of the wrapper script
+  clientconfig.py            reading the resolution limit from Steam's Remote Play client config (localconfig.vdf)
+  events.py                  inotify and pidfd events (file changes, start and end of streams and Steam)
+  safemode.py                watching for the safe mode key
+  look.py                    building the contrast, gamma and saturation LUT
+  gamescope.py               reading the gamescope environment, setting and removing xprop properties
+  paperwhite.py              the Content Brightness value file
+  lsfg.py                    frame generation availability and the dedicated LSFG-VK profile
+  streaminfo.py              reading stream information for the analysis tools
   paths.py, settings.py, errors.py
-src/                         프런트엔드 (React, Decky UI)
-  index.tsx                  패널
-  header.tsx                 메뉴 헤더
-  collapsible.tsx            접고 펴는 그룹 (Color Adjustment, Analysis Tools)
-  option-fields.tsx          옵션 항목 (스위치, 슬라이더)
-  game-profile.tsx           게임별 프로필 표시와 스위치
-  value-row.tsx              이름과 값을 한 줄로 표시하는 항목
-  keep-all.tsx, word-breaks.ts  설명문의 단어 단위 줄바꿈
-  overlay-hotkey.ts          Controller Overlay: Remote Play 설정 읽고 쓰기
-  overlay-hotkey-field.tsx   Controller Overlay 드롭다운
-  analysis-tools.tsx         분석 도구
-  info-page.tsx              Plugin Info 페이지
-  status.ts                  백엔드 상태와 이벤트
-  view.ts                    상태에 따라 패널에 표시할 내용을 결정
-  safe-toast.ts              안전 모드 토스트
-  missed-toast.ts            적용 안 됨 토스트
-  ready-toast.ts             준비 완료 토스트
-  locales/                   문구 (en.ts가 기준, ko.ts, ja.ts, zh-CN.ts, zh-TW.ts)
-backend/                     주입 라이브러리 소스(src/sdl_hdr_shim.c)와 빌드 설정
-preview/                     브라우저 목업 (Steam UI를 흉내 낸 mock_steam.css 사용)
-scripts/                     package.sh (릴리스 zip), install.sh (터미널 설치), install-dev.sh (기기 설치)
-tests/                       백엔드 단위 테스트
-docs/                        트러블슈팅, 개발 정보 문서
+src/                         frontend (React, Decky UI)
+  index.tsx                  the panel
+  header.tsx                 the menu header
+  collapsible.tsx            groups that fold and unfold (Color Adjustment, Analysis Tools)
+  option-fields.tsx          the option items (switches, sliders)
+  game-profile.tsx           the per-game profile display and switch
+  value-row.tsx              an item showing a name and value on one line
+  keep-all.tsx, word-breaks.ts  line breaking between words in descriptions
+  overlay-hotkey.ts          Controller Overlay: reading and writing the Remote Play config
+  overlay-hotkey-field.tsx   the Controller Overlay dropdown
+  analysis-tools.tsx         analysis tools
+  info-page.tsx              the Plugin Info page
+  status.ts                  backend status and events
+  view.ts                    decides what the panel shows for a given state
+  safe-toast.ts              the safe mode toast
+  missed-toast.ts            the not applied toast
+  ready-toast.ts             the ready toast
+  locales/                   texts (en.ts is the reference, ko.ts, ja.ts, zh-CN.ts, zh-TW.ts)
+backend/                     injection library source (src/sdl_hdr_shim.c) and build settings
+preview/                     browser mock-up (uses mock_steam.css, which imitates the Steam UI)
+scripts/                     package.sh (release zip), install.sh (terminal install), install-dev.sh (installing on a device)
+tests/                       backend unit tests
+docs/                        troubleshooting and development documents
 ```
 
-플러그인이 기기에 만드는 파일은 다음과 같습니다.
+The plugin creates these files on the device.
 
-| 경로 | 내용 |
+| Path | Contents |
 |---|---|
-| `~/.local/share/Steam/steamrt64/streaming_client` | 래퍼 스크립트 (원본은 `streaming_client.real`) |
-| `~/.local/share/decky-stream-hdr/sdl_hdr_shim.so` | 주입 라이브러리 |
-| `~/.local/share/decky-stream-hdr/enabled` | HDR Streaming 플래그 (있으면 켬) |
-| `~/.local/share/decky-stream-hdr/safe_mode` | 안전 모드 플래그 (있으면 안전 모드) |
-| `~/.local/share/decky-stream-hdr/lsfg` | 프레임 생성 플래그 (있으면 켬, LSFG-VK 버전과 확인한 파일 상태) |
-| `~/.local/share/decky-stream-hdr/host_gamut` | 주입 라이브러리가 기록하는 호스트 영상의 색역 |
-| `~/.local/share/decky-stream-hdr/paper_white` | Content Brightness 값 |
-| `~/.local/share/decky-stream-hdr/stream_event` | 래퍼가 기록하는 스트리밍 시작 이벤트 |
-| `~/.local/share/decky-stream-hdr/luts/` | 색 조정 LUT 파일 |
-| `~/homebrew/settings/decky-stream-hdr/settings.json` | 옵션 값과 게임별 프로필 |
-| `~/.config/lsfg-vk/conf.toml` | LSFG-VK의 설정 파일 (플러그인은 `StreamHDR` 프로필만 추가) |
+| `~/.local/share/Steam/steamrt64/streaming_client` | wrapper script (the original is `streaming_client.real`) |
+| `~/.local/share/decky-stream-hdr/sdl_hdr_shim.so` | injection library |
+| `~/.local/share/decky-stream-hdr/enabled` | HDR Streaming flag (on if present) |
+| `~/.local/share/decky-stream-hdr/safe_mode` | safe mode flag (safe mode if present) |
+| `~/.local/share/decky-stream-hdr/lsfg` | frame generation flag (on if present; LSFG-VK version and state of the checked files) |
+| `~/.local/share/decky-stream-hdr/host_gamut` | gamut of the host video, written by the injection library |
+| `~/.local/share/decky-stream-hdr/paper_white` | Content Brightness value |
+| `~/.local/share/decky-stream-hdr/stream_event` | stream start event written by the wrapper |
+| `~/.local/share/decky-stream-hdr/luts/` | color adjustment LUT files |
+| `~/homebrew/settings/decky-stream-hdr/settings.json` | option values and per-game profiles |
+| `~/.config/lsfg-vk/conf.toml` | LSFG-VK's configuration file (the plugin only adds the `StreamHDR` profile) |
 
-## 개발 명령어
+## Development Commands
 
-프런트엔드는 다음 명령으로 설치하고 검사, 테스트, 빌드합니다.
+Install, check, test and build the frontend with these commands.
 
 ```bash
 yarn install
-yarn typecheck    # 타입 검사
-yarn test         # 백엔드 단위 테스트 (unittest)
-yarn build        # 프런트엔드 빌드 (dist/)
-yarn serve        # 브라우저 목업: http://localhost:5173/ (Language 선택 또는 ?lang=en, ko, ja, zh-CN, zh-TW)
+yarn typecheck    # type check
+yarn test         # backend unit tests (unittest)
+yarn build        # frontend build (dist/)
+yarn serve        # browser mock-up: http://localhost:5173/ (pick the language with the Language selector or ?lang=en, ko, ja, zh-CN, zh-TW)
 ```
 
-목업은 Decky와 Steam UI의 모의 구현이라 간격과 글꼴이 근사치입니다. 최종 모양은 기기에서 확인해야 합니다.
+The mock-up is an imitation of the Decky and Steam UI, so spacing and fonts are approximate. Check the final look on a device.
 
-주입 라이브러리는 Linux에서만 빌드할 수 있으므로 릴리스 zip은 Linux 기기에서 만듭니다.
+The injection library can only be built on Linux, so release zips are made on a Linux machine.
 
 ```bash
 make -C backend           # backend/out/sdl_hdr_shim.so
 sh scripts/package.sh     # release/decky-stream-hdr-<version>.zip
 ```
 
-릴리스할 때는 `release/`의 세 파일을 GitHub Releases에 올립니다. `decky-stream-hdr-<version>.zip`과 체크섬 파일 `decky-stream-hdr-<version>.zip.sha256`, 터미널 설치 스크립트 `install.sh`입니다. `install.sh`는 최신 릴리스의 zip을 다운로드해 체크섬을 확인한 뒤 Decky Loader의 로컬 API로 설치를 요청하므로, Decky의 개발자 모드가 필요하지 않습니다. 이미 설치되어 있으면 최신 버전으로 업데이트합니다.
+For a release, upload three files from `release/` to GitHub Releases: `decky-stream-hdr-<version>.zip`, its checksum file `decky-stream-hdr-<version>.zip.sha256`, and the terminal install script `install.sh`. `install.sh` downloads the zip of the latest release, checks the checksum, and then asks Decky Loader's local API to install it, so Decky's developer mode is not needed. If the plugin is already installed, it is updated to the latest version.
 
-개발 중에는 기기에서 저장소를 받아 한 번에 빌드하고 Decky에 설치할 수 있습니다. `sudo` 비밀번호를 묻습니다.
+During development you can pull the repository on the device and build and install into Decky in one step. It asks for the `sudo` password.
 
 ```bash
 git pull
 sh scripts/install-dev.sh
 ```
 
-## 수동 복구
+## Manual Recovery
 
-플러그인을 제거할 수 없거나 Steam 업데이트 표시가 반복되고 게임 모드가 부팅되지 않을 때는 SSH나 TTY로 접속해서 다음을 순서대로 실행하십시오.
+If you can't uninstall the plugin, or the Steam update screen keeps appearing and Game Mode does not boot, connect over SSH or a TTY and run these in order.
 
 ```bash
 sudo systemctl stop plugin_loader
@@ -210,8 +210,8 @@ sudo rm -rf ~/homebrew/plugins/decky-stream-hdr ~/.local/share/decky-stream-hdr
 sudo reboot
 ```
 
-두 번째 명령이 "없는 파일"이라고 하면 이미 원본으로 복원된 상태이니 건너뛰십시오.
+If the second command says the file does not exist, the original has already been restored; skip it.
 
-## 다국어 지원
+## Multilingual Support
 
-UI와 정보 페이지는 영어, 한국어, 일본어, 중국어 간체, 중국어 번체를 지원합니다. 문구는 `src/locales/`의 `en.ts`(기준 언어), `ko.ts`, `ja.ts`, `zh-CN.ts`, `zh-TW.ts`에 있습니다. 표시 언어는 Steam의 언어 설정을 따르며, 지원하지 않는 언어는 영어로 표시합니다. Steam에서 쓰는 용어는 해당 언어의 Steam 화면 표기를 따르고, OLED와 HDR처럼 영어로 통용되는 기술 용어는 영어로 씁니다. 일본어와 중국어 설명문은 `src/word-breaks.ts`가 단어 단위로 줄바꿈합니다. 한 용어가 둘로 나뉘어 줄바꿈되면 그 파일의 목록에 추가하십시오. 새 언어를 추가하려면 `src/locales/<언어>.ts`를 만들고 `src/locales/index.ts`에 등록하십시오. 정보 페이지의 문구는 [README](../README.md)의 소개 문단과 "사용 방법"부터 "알려진 문제"까지와 같은 내용으로 유지합니다(설치 방법은 정보 페이지에 없습니다). [트러블슈팅](TROUBLESHOOTING.md)은 정보 페이지에 넣지 않고 GitHub 문서를 안내합니다.
+The UI and the info page support English, Korean, Japanese, Simplified Chinese and Traditional Chinese. The texts are in `en.ts` (the reference language), `ko.ts`, `ja.ts`, `zh-CN.ts` and `zh-TW.ts` under `src/locales/`. The display language follows Steam's language setting, and unsupported languages are shown in English. Terms used by Steam follow the wording of Steam's interface in each language, and technical terms commonly used in English, such as OLED and HDR, are written in English. `src/word-breaks.ts` breaks Japanese and Chinese descriptions between words; if a term is split across lines, add it to the list in that file. To add a language, create `src/locales/<language>.ts` and register it in `src/locales/index.ts`. The info page keeps the same content as the introduction of the [README](../README.md) and its sections from "Usage" through "Known Issues" (installation is not on the info page). [Troubleshooting](TROUBLESHOOTING.md) is not copied to the info page, which points to the document on GitHub instead.

@@ -1,6 +1,6 @@
-import { Focusable, GamepadButton, ModalPosition, ScrollPanelGroup, gamepadDialogClasses, scrollPanelClasses } from "@decky/ui";
+import { Focusable, GamepadButton, ScrollPanelGroup, gamepadDialogClasses, scrollPanelClasses } from "@decky/ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 // A page that scrolls with the gamepad. When the content is taller than the window, the window can take
 // focus: moving the stick or d-pad first focuses the scrollbar (its thumb lights up), and then the stick
@@ -19,7 +19,7 @@ const css = `
 .${CONTAINER_CLASS} .${scrollPanelClasses.ScrollPanel}.gpfocuswithin::-webkit-scrollbar-thumb { background-color: currentColor; }
 `;
 
-export function ScrollWindow({ children, onCancel, onReachEnd }: { children: ReactNode; onCancel?: (event: CustomEvent) => void; onReachEnd?: () => void }) {
+export function ScrollWindow({ children, onCancel, endRef }: { children: ReactNode; onCancel?: (event: CustomEvent) => void; endRef?: RefObject<HTMLElement | null> }) {
   const panelRef = useRef<HTMLElement>(null);
   const [overflowing, setOverflowing] = useState(false);
 
@@ -29,22 +29,38 @@ export function ScrollWindow({ children, onCancel, onReachEnd }: { children: Rea
     if (panel) setOverflowing(panel.scrollHeight > panel.clientHeight);
   }, [children]);
 
-  // Calls onReachEnd when the scrolling arrives at the bottom (not on every scroll event while it stays there).
-  const reachEnd = useRef(onReachEnd);
-  reachEnd.current = onReachEnd;
+  // The button in `endRef`, at the bottom of the content, takes the focus when it comes into view, and gives it back to the window
+  // once it has left the view.
+  const endButton = () => endRef?.current?.querySelector("button") ?? null;
+  const shown = useRef(false);
   useEffect(() => {
     const panel = panelRef.current;
-    if (!panel || !overflowing) return;
-    const atEnd = () => panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1;
-    let wasAtEnd = atEnd();
-    const onScroll = () => {
-      const now = atEnd();
-      if (now && !wasAtEnd) reachEnd.current?.();
-      wasAtEnd = now;
-    };
-    panel.addEventListener("scroll", onScroll);
-    return () => panel.removeEventListener("scroll", onScroll);
+    const button = endButton();
+    if (!panel || !button || !overflowing) return;
+    const observer = new (panel.ownerDocument.defaultView ?? window).IntersectionObserver(
+      ([entry]) => {
+        if (entry.intersectionRatio >= 0.9) {
+          shown.current = true;
+          button.focus();
+        } else if (!entry.isIntersecting) {
+          shown.current = false;
+          // The window is the nearest element around the button that can take focus. The position stays where the user scrolled to.
+          if (button === panel.ownerDocument.activeElement) button.parentElement?.closest<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true });
+        }
+      },
+      { root: panel, threshold: [0, 0.9] },
+    );
+    observer.observe(button);
+    return () => observer.disconnect();
   }, [overflowing]);
+
+  // Gets the stick and d-pad input that the scroll panel had no use for, which is input past either end. Taking it here keeps
+  // Steam from playing its "can't move" sound. With the button in view, moving down also gives it the focus again.
+  const onPastEnd = (event: { detail: { button: GamepadButton } }) => {
+    const { button } = event.detail;
+    if (button === GamepadButton.DIR_DOWN && shown.current) endButton()?.focus();
+    return [GamepadButton.DIR_UP, GamepadButton.DIR_DOWN, GamepadButton.DIR_LEFT, GamepadButton.DIR_RIGHT].includes(button);
+  };
 
   const panel = (
     <ScrollPanelGroup {...({ ref: panelRef, focusable: false, style: { flex: 1, minHeight: 0 } } as object)}>
@@ -64,11 +80,12 @@ export function ScrollWindow({ children, onCancel, onReachEnd }: { children: Rea
     <div style={{ display: "flex", height: "-webkit-fill-available", margin: "var(--basicui-header-height, 40px) 0 var(--gamepadui-current-footer-height, 42px)" }}>
       <style>{css}</style>
       <div className={CONTAINER_CLASS} style={{ position: "relative", flex: 1 }}>
-        {overflowing ? (
-          <ModalPosition>{panel}</ModalPosition>
-        ) : (
-          <div className={`${gamepadDialogClasses.ModalPosition} ${gamepadDialogClasses.WithStandardPadding} Panel`}>{panel}</div>
-        )}
+        {/* Steam's ModalPosition component draws nothing unless it is told to open a modal, so only its look is taken. */}
+        <div className={`${gamepadDialogClasses.ModalPosition} ${gamepadDialogClasses.WithStandardPadding} Panel`}>
+          <Focusable {...({ style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, height: "100%" }, onGamepadDirection: onPastEnd } as object)}>
+            {panel}
+          </Focusable>
+        </div>
       </div>
     </div>
   );

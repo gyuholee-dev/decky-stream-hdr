@@ -69,8 +69,8 @@ export function InfoPage() {
   const info = strings.info;
   const buttonBox = useRef<HTMLDivElement>(null);
   return (
-    // The back button returns to the previous screen. The window scrolls with the stick or d-pad; reaching the end focuses the GitHub button.
-    <ScrollWindow onCancel={() => Navigation.NavigateBack()} onReachEnd={() => buttonBox.current?.querySelector("button")?.focus()}>
+    // The back button returns to the previous screen. The window scrolls with the stick or d-pad; reaching the end focuses the GitHub button, and going back up gives the focus back to the window.
+    <ScrollWindow onCancel={() => Navigation.NavigateBack()} endRef={buttonBox}>
       <div
         style={{
           padding: "0 30px 24px",

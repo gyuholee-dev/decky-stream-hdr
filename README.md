@@ -1,142 +1,142 @@
 # StreamHDR
 
-[English](README.en.md)
+[한국어](README.ko.md)
 
-![Steam Remote Play 화면에서 연 StreamHDR 패널](docs/images/screenshot.png)
+![The StreamHDR panel opened over a Steam Remote Play stream](docs/images/screenshot.png)
 
-### 플러그인 소개
+### About the Plugin
 
-StreamHDR은 SteamOS의 Remote Play에 네이티브 HDR 스트리밍을 지원하는 Decky 플러그인입니다. Remote Play에서 동작하는 HDR 스트리밍, FSR 업스케일링, 프레임 생성, 색상 조정, HDR 분석 도구 기능을 제공합니다.
+StreamHDR is a Decky plugin that adds native HDR streaming to Remote Play on SteamOS. It provides HDR streaming, FSR upscaling, frame generation, color adjustment and HDR analysis tools that work with Remote Play.
 
-### 핵심 기능
+### Key Features
 
-StreamHDR은 스트리밍 클라이언트(`streaming_client`)의 동작을 수정하여 Remote Play에 다음 기능을 더합니다.
+StreamHDR changes how the streaming client (`streaming_client`) behaves, which adds the following to Remote Play.
 
-- **네이티브 HDR 스트리밍:** 호스트에 BT.2020 HDR 영상을 요청합니다. Valve의 HDR 호환성 정보와 상관없이 동작합니다.
-- **FSR 업스케일링:** SteamOS의 내장 FSR을 스트리밍에 적용합니다. 외장 모니터나 TV를 통해 출력할 때 낮은 대역폭으로도 4K HDR 화면을 얻을 수 있습니다.
-- **밝기 보정:** HDR 화면이 올바른 밝기로 렌더링되도록 기준 밝기를 맞춥니다. 사용자의 선호에 따라 실시간으로 조정할 수 있습니다.
-- **색상 조정:** 플러그인에 설정된 대비, 감마, 채도를 스트리밍에 적용합니다. 사용자의 선호에 따라 실시간으로 조정할 수 있습니다.
-- **프레임 생성:** LSFG-VK의 StreamHDR 전용 프로필을 스트리밍에 적용합니다. 배수 등의 설정은 실시간으로 조정할 수 있습니다.
-- **HDR 분석 도구:** HDR 시각화와 스트림 정보를 확인할 수 있습니다.
+- **Native HDR streaming:** Requests BT.2020 HDR video from the host. It works regardless of Valve's HDR compatibility information.
+- **FSR upscaling:** Applies SteamOS's built-in FSR to the stream. When you output to an external monitor or TV, you get a 4K HDR picture even with low bandwidth.
+- **Brightness correction:** Sets a reference brightness so that the HDR picture is rendered at the right level. You can adjust it to your taste in real time.
+- **Color adjustment:** Applies the contrast, gamma and saturation set in the plugin to the stream. You can adjust them to your taste in real time.
+- **Frame generation:** Applies LSFG-VK's dedicated StreamHDR profile to the stream. Settings such as the multiplier can be adjusted in real time.
+- **HDR analysis tools:** Shows HDR visualizations and information about the stream.
 
-## 설치 방법
+## Installation
 
-스트리밍을 실행하는 기기에 [Decky Loader](https://decky.xyz/)가 먼저 설치되어 있어야 합니다.
+[Decky Loader](https://decky.xyz/) must already be installed on the device that runs the stream.
 
-### 터미널을 통해 자동 설치
+### Automatic Install from the Terminal
 
-데스크톱 모드에서 터미널(Konsole)을 열고 다음 명령을 실행하여 최신 버전을 설치합니다. 이미 설치되어 있을 경우 최신 버전으로 업데이트됩니다.
+In Desktop Mode, open a terminal (Konsole) and run the following command to install the latest version. If StreamHDR is already installed, it is updated to the latest version.
 
 ```bash
 curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/download/install.sh | sh
 ```
 
-### Decky Loader를 통해 압축 파일로 설치
+### Install a ZIP File through Decky Loader
 
-1. [GitHub Releases](https://github.com/gyuholee-dev/decky-stream-hdr/releases)에서 StreamHDR 최신 버전의 zip 파일을 다운로드합니다.
-2. Decky 설정에서 "개발자 모드"를 켭니다.
-3. Decky 설정의 개발자 메뉴에서 "ZIP 파일에서 플러그인 설치"를 실행하고 다운로드한 파일을 선택하여 설치합니다.
+1. Download the latest StreamHDR zip file from [GitHub Releases](https://github.com/gyuholee-dev/decky-stream-hdr/releases).
+2. In Decky's settings, turn on "Developer mode".
+3. In Decky's Developer settings, choose "Install Plugin from ZIP File", select the downloaded file, and install it.
 
-## 사용 방법
+## Usage
 
-1. 플러그인 메뉴에서 HDR Streaming을 켠 뒤 Remote Play를 실행하십시오. 이미 실행 중이라면 스트리밍을 종료한 뒤 다시 실행해야 적용됩니다.
-2. FSR Upscaling을 켜면 스트리밍에 SteamOS의 내장 FSR이 적용됩니다. 외장 모니터나 TV에서 4K HDR로 출력하고자 할 경우 아래 [4K HDR 출력](#4k-hdr-출력)을 참고하십시오.
-3. Frame Generation을 켜면 스트리밍에 LSFG-VK를 통한 프레임 생성이 적용됩니다. 아래 [프레임 생성](#프레임-생성)을 참고하십시오.
-4. Content Brightness, Contrast, Gamma, Saturation으로 HDR 화면을 사용자의 선호에 맞게 조정할 수 있습니다. 아래 [색상 조정](#색상-조정)을 참고하십시오.
-5. Analysis Tools를 통해 현재 HDR 스트리밍이 올바르게 동작하고 있는지 확인할 수 있습니다. 아래 [분석 도구](#분석-도구)를 참고하십시오.
-6. 플러그인 메뉴의 Controller Overlay에서 스트리밍 메뉴를 여는 컨트롤러 버튼을 지정할 수 있습니다.
-7. Remote Play 설정을 변경하고자 할 경우, 헤더의 Remote Play 설정 버튼을 통해 Remote Play 설정 메뉴를 열 수 있습니다.
+1. Turn on HDR Streaming in the plugin menu, then start Remote Play. If a stream is already running, end it and start it again for the change to take effect.
+2. Turning on FSR Upscaling applies SteamOS's built-in FSR to the stream. To output 4K HDR to an external monitor or TV, see [4K HDR Output](#4k-hdr-output) below.
+3. Turning on Frame Generation applies frame generation through LSFG-VK to the stream. See [Frame Generation](#frame-generation) below.
+4. Content Brightness, Contrast, Gamma and Saturation let you tune the HDR picture to your taste. See [Color Adjustment](#color-adjustment) below.
+5. Analysis Tools let you check whether the current HDR stream is working correctly. See [Analysis Tools](#analysis-tools) below.
+6. With Controller Overlay in the plugin menu, you can choose the controller button that opens the streaming menu.
+7. To change Remote Play settings, use the Remote Play Settings button in the header to open the Remote Play settings menu.
 
-### 4K HDR 출력
+### 4K HDR Output
 
-- 4K HDR 출력이 가능한 모니터나 TV 등 외부 디스플레이에 기기를 연결하고, 디스플레이 설정에서 디스플레이 해상도와 최대 게임 해상도를 3840×2160으로 설정하십시오.
-- Remote Play > 고급 클라이언트 설정에서 해상도 제한을 2560×1440(2K)으로 설정하십시오.
-- 퀵 메뉴 > 성능 메뉴에서 비율 모드를 맞춤으로, 스케일링 필터를 선명도 필터로, 선명도를 1~2로 설정하십시오.
-- 게임 내 메뉴에서 프레임 제한을 설정하십시오. 고주사율 디스플레이일 경우 120을 권장하며, 프레임 생성을 사용할 경우 60을 권장합니다.
+- Connect the device to an external display that supports 4K HDR output, such as a monitor or TV, and in the display settings set both the display resolution and Maximum Game Resolution to 3840×2160.
+- In Remote Play > Advanced Client Options, set Resolution Limit to 2560×1440 (2K).
+- In Quick Access Menu > Performance, set Scaling Mode to Fit, Scaling Filter to Sharp, and Sharpness to 1-2.
+- In the game's menu, set a frame limit. 120 is recommended for a high refresh rate display, and 60 when you use frame generation.
 
-### 프레임 생성
+### Frame Generation
 
-- [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk) 0.15.0 이상 버전과 [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) 3.3.0 이상 버전의 설치가 필요합니다.
-- LSFG-VK는 비공식 커뮤니티 플러그인 [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk)를 설치하십시오. [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/)은 설치 후 반드시 lsfg-vk 브랜치를 선택하십시오. 데키 스토어의 LSFG-VK 플러그인이나 Lossless Scaling의 다른 브랜치는 프레임 생성이 동작하지 않을 수 있습니다.
-- 프레임 생성에는 LSFG-VK의 "StreamHDR" 프로필 설정이 적용됩니다. 이 프로필은 플러그인이 추가하며, 배수 등의 설정을 바꾸려면 LSFG-VK의 프로필 목록에서 "StreamHDR"을 선택하십시오.
-- 퀵 메뉴 > 성능 메뉴에서 프레임 속도 제한을 최대로 설정하거나 프레임 속도 제한을 해제하십시오. VRR 지원 디스플레이일 경우 VRR 활성화를 켜 주십시오.
-- 게임 내 메뉴에서 프레임 제한을 60으로 맞추고, 프레임 생성(DLSS FG, 부드러운 모션 등)은 끄기를 권장합니다.
+- [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk) 0.15.0 or later and [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) 3.3.0 or later must be installed.
+- For LSFG-VK, install the unofficial community plugin [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk). After installing [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/), be sure to select its lsfg-vk branch. With the LSFG-VK plugin from the Decky Store or another branch of Lossless Scaling, frame generation may not work.
+- Frame generation uses the settings of the "StreamHDR" profile in LSFG-VK. The plugin adds this profile; to change settings such as the multiplier, select "StreamHDR" in LSFG-VK's profile list.
+- In Quick Access Menu > Performance, set Frame Limit to the maximum, or turn the frame limit off. If your display supports VRR, turn on Enable VRR.
+- In the game's menu, set the frame limit to 60, and turning off the game's own frame generation (such as DLSS FG or Smooth Motion) is recommended.
 
-### 색상 조정
+### Color Adjustment
 
-- Content Brightness: HDR 출력의 밝기를 조정합니다. 1000 nits 디스플레이 기준 200~230을 권장합니다.
-- Contrast: HDR 출력의 대비를 조정합니다. OLED 디스플레이에서는 기본값을 권장합니다.
-- Gamma: HDR 출력의 감마를 조정합니다. OLED 디스플레이에서는 0.85~1.00을 권장합니다.
-- Saturation: HDR 출력의 채도를 조정합니다. OLED 디스플레이에서는 125~135%를 권장합니다.
-- 모든 값은 스트리밍 중에도 변경할 수 있으며 변경 즉시 적용됩니다.
-- 스트리밍 중에 "이 게임의 프로필 저장"을 켜면 위의 네 값을 해당 게임의 설정으로 따로 저장합니다. 끄면 그 게임의 프로필을 삭제하고 Global 설정을 사용합니다.
+- Content Brightness: Adjusts the brightness of the HDR output. 200-230 is recommended for a 1000-nit display.
+- Contrast: Adjusts the contrast of the HDR output. The default is recommended for OLED displays.
+- Gamma: Adjusts the gamma of the HDR output. For OLED displays, 0.85-1.00 is recommended.
+- Saturation: Adjusts the color saturation of the HDR output. For OLED displays, 125-135% is recommended.
+- All values can be changed while streaming and take effect immediately.
+- If you turn on "Use per-game profile" while streaming, the four values above are saved separately as that game's settings. Turning it off deletes that game's profile and uses the Global settings.
 
-### 분석 도구
+### Analysis Tools
 
-- HDR 디버그 시각화: 파형 및 색상 영역, 히트맵을 표시합니다.
-- 출력 최대 휘도: 스트림의 최대 휘도에 Content Brightness를 반영하여 계산된 출력 최대 휘도값입니다.
-- 호스트 색역: 호스트가 보내는 영상의 색역과 HDR 여부입니다.
-- 클라이언트 색역: 클라이언트가 출력하는 화면의 색역과 HDR 여부입니다.
-- 스트림 해상도: 호스트가 보내는 영상의 해상도입니다.
-- 코덱: 호스트가 인코딩에 사용하는 코덱입니다.
+- HDR Debug Visualization: Shows the waveform and color gamut view, or heatmaps.
+- Output Peak Luminance: The output peak luminance calculated by applying Content Brightness to the stream's peak luminance.
+- Host Color Gamut: The color gamut of the video the host sends, and whether it is HDR.
+- Client Color Gamut: The color gamut of the picture the client outputs, and whether it is HDR.
+- Stream Resolution: The resolution of the video the host sends.
+- Codec: The codec the host uses for encoding.
 
-## HDR 스트리밍 요구사양
+## HDR Streaming Requirements
 
-- 게임: HDR을 지원하는 게임이 필요합니다. HDR 미지원 게임일 경우 Windows 자동 HDR이나 RTX HDR은 HDR 스트리밍이 불가능하니 [RenoDX](https://github.com/clshortfuse/renodx)를 설치 및 설정하길 권장합니다.
-- 호스트(게임을 실행하는 PC): HDR 게임을 원활하게 실행 가능한 사양의 PC에서 Steam을 실행하여 Remote Play 페어링을 설정해야 합니다.
-- 클라이언트(스트리밍을 실행하는 기기): HDR 디스플레이가 내장되거나 또는 외장으로 연결된 기기에서 SteamOS를 게임 모드로 실행해야 합니다.
-- 네트워크: 고대역폭 저지연 네트워크 환경을 권장합니다. 거치 기기일 경우 1GbE 이상 속도의 유선 연결을 권장하며, 핸드헬드 기기일 경우 Wi-Fi 절전을 끄고 Wi-Fi 의 BSSID를 고정하길 권장합니다.
-- 프레임 생성(선택 사항): 클라이언트에 Decky LSFG-VK와 Lossless Scaling이 설치되어 있어야 합니다.
-- Lenovo Legion Go 2 등 OLED 내장 디스플레이가 탑재된 기기에서 HDR 스트리밍을 할 경우, 콘텐츠 휘도 제한 완화가 확인된 SteamOS 3.10.1 이상 버전을 권장합니다.
-- Steam에 2026년 10월부터 추가된 PyroWave 동영상 옵션을 필수로 사용해야 합니다. PyroWave는 Steam의 일반 대역폭 제한이 적용되지 않고 전송량이 1Gbps 이상으로 매우 큽니다(YUV 4:4:4 켬, 품질 조정 2에서 1080p 기준 최대 1.2Gbps, 6GHz Wi-Fi 연결에서 테스트). 스트리밍 플레이 중 프레임레이트 저하나 스터터링이 나타날 경우 YUV 4:4:4를 끄고 품질 조정을 1 이하로 낮추십시오 (1080p 기준 약 620~730Mbps).
+- Game: A game that supports HDR is required. For a game without HDR support, Windows Auto HDR and RTX HDR can't be used for HDR streaming, so installing and configuring [RenoDX](https://github.com/clshortfuse/renodx) is recommended.
+- Host (the PC that runs the game): Run Steam on a PC powerful enough to run HDR games smoothly, and set up Remote Play pairing.
+- Client (the device that runs the stream): SteamOS must be running in Game Mode on a device with a built-in or externally connected HDR display.
+- Network: A high-bandwidth, low-latency connection is recommended. For a stationary device, a wired connection of 1GbE or faster is recommended; for a handheld device, turning off Wi-Fi power saving and locking the Wi-Fi BSSID is recommended.
+- Frame generation (optional): Decky LSFG-VK and Lossless Scaling must be installed on the client.
+- When streaming HDR to a device with a built-in OLED display, such as the Lenovo Legion Go 2, SteamOS 3.10.1 or later, where a relaxed content luminance limit has been confirmed, is recommended.
+- The PyroWave Video option, added to Steam in October 2026, is required. PyroWave is not subject to Steam's regular bandwidth limit and sends a very large amount of data (over 1 Gbps; up to 1.2 Gbps at 1080p with YUV 4:4:4 on and Quality Modifier 2, tested over 6 GHz Wi-Fi). If the frame rate drops or stuttering appears while streaming, turn off YUV 4:4:4 and set Quality Modifier to 1 or lower (about 620-730 Mbps at 1080p).
 
-## 호스트 권장 설정
+## Recommended Host Settings
 
-- 호스트의 Steam 설정 > Remote Play > 고급 호스트 설정
-- 고급 호스트 옵션 사용: 켬
-- 스트리밍 시 기본 디스플레이: HDR 디스플레이
-- 스트리밍 디스플레이 HDR: 기본 또는 맞춤 설정 (HDR 사용: 켬)
-- NVIDIA GPU에서 NVFBC 캡처 사용: 끔
-- 하드웨어 인코딩 사용: 켬
-- 네트워크 트래픽 우선순위 조정: 켬
-- Windows 설정 > 시스템 > 디스플레이 > HDR: HDR 사용 켬, SDR 콘텐츠 밝기 50
-- Windows HDR 색 프로필: Windows HDR Calibration을 통해 최대 밝기 1000 nits 프로필을 생성하여 적용
-- 게임 설정: HDR 켬, 최대 밝기 1000 nits, 프레임레이트 제한 60~120
-- 클라이언트에서 프레임 생성을 사용할 경우, 호스트의 프레임 생성(DLSS FG, 부드러운 모션 등): 끔
+- Host > Steam Settings > Remote Play > Advanced Host Options
+- Enable Advanced Host Options: On
+- Primary display while streaming: an HDR-capable display
+- Streaming display HDR: Default, or Custom (Custom HDR Enabled: On)
+- Use NVFBC capture on NVIDIA GPU: Off
+- Enable hardware encoding: On
+- Prioritize network traffic: On
+- Windows Settings > System > Display > HDR: Use HDR On, SDR content brightness 50
+- Windows HDR color profile: Create a profile with a maximum brightness of 1000 nits in Windows HDR Calibration and apply it
+- Game settings: HDR On, maximum brightness 1000 nits, framerate limit 60-120
+- If you use frame generation on the client, frame generation on the host (such as DLSS FG or Smooth Motion): Off
 
-## 클라이언트 권장 설정
+## Recommended Client Settings
 
-- 클라이언트의 Steam 설정 > Remote Play > 고급 클라이언트 설정
-- 고급 클라이언트 옵션 사용: 켬
-- 동영상: 품질 우선
-- 해상도 제한: 스트리밍을 실행하는 기기의 해상도 (4K 출력 시 2560×1440 권장)
-- 프레임 속도 제한: 스트리밍을 실행하는 기기의 주사율
-- HDR: 사용
-- 하드웨어 디코딩: 켬
-- HEVC 동영상: 켬
-- AV1 동영상: 끔
-- PyroWave 동영상: 켬 (YUV 4:4:4 끔, 자동 비트 전송률 켬, 품질 조정 1)
-- 낮은 지연 시간 네트워크: 켬
-- 퀵 메뉴 > 성능: 프레임 속도 제한 최대, VRR 활성화 켜기, 비율 모드 맞춤, 스케일링 필터 선명도 필터, 선명도 2
-- 설정 > 인터넷: Wi-Fi 전원 관리 사용 끔
-- 설정 > 개발자: HDR 호환성 테스트 켬
-- 무선 스트리밍일 경우, [WiFi Locker](https://github.com/felipejfc/decky-wifi-locker)를 통한 Wi-Fi 의 BSSID 고정
+- Client > Steam Settings > Remote Play > Advanced Client Options
+- Enable Advanced Client Options: On
+- Video: Beautiful
+- Resolution Limit: the display resolution of the device that runs the stream (2560×1440 recommended for 4K output)
+- Framerate Limit: the refresh rate of the device that runs the stream
+- HDR: On
+- Hardware Decoding: On
+- HEVC Video: On
+- AV1 Video: Off
+- PyroWave Video: On (YUV 4:4:4: Off, Automatic Bitrate: On, Quality Modifier: 1)
+- Low Latency Networking: On
+- Quick Access Menu > Performance: Frame Limit Max, Enable VRR On, Scaling Mode Fit, Scaling Filter Sharp, Sharpness 2
+- Settings > Internet: Enable Wi-Fi Power Management Off
+- Settings > Developer: HDR Compatibility Testing On
+- For wireless streaming, lock the Wi-Fi BSSID with [WiFi Locker](https://github.com/felipejfc/decky-wifi-locker)
 
-## 알려진 문제
+## Known Issues
 
-- 플러그인의 오류, 스트리밍 문제, 프레임 생성 문제의 해결은 [트러블슈팅](docs/TROUBLESHOOTING.md#플러그인-오류-해결) 문서를 참고해 주십시오.
-- Steam이 시작된 직후 약 15초 동안은 플러그인이 적용되지 않습니다(비정상 종료 뒤에는 약 30초). 이때 시작한 스트리밍은 HDR로 표시되지 않으며, 플러그인이 준비된 뒤 스트리밍을 다시 시작하면 적용됩니다.
-- LSFG-VK를 설치한 직후 Remote Play를 실행하면 프레임 생성이 동작하지 않습니다. 이 경우 Steam 을 재시작하거나 기기를 재부팅 한 뒤 Remote Play를 실행해 주십시오.
-- 핸드헬드 기기의 내장 디스플레이에서 HDR 피크 휘도 영역에 클리핑이 생길 수 있습니다. SteamOS는 내장 디스플레이에서 HDR 콘텐츠의 최대 휘도를 밝기 슬라이더 100 기준 약 617 nits로 제한하며, 이 값을 넘는 휘도의 픽셀은 백색으로 표현됩니다. 게임 화면에서 하늘의 태양처럼 아주 밝은 곳이 백색으로 타는 것처럼 보일 경우, 호스트 게임의 최대 밝기를 800 nits 이하로 낮추거나 Content Brightness를 낮추는 방법으로 문제를 완화할 수 있습니다.
-- 호스트의 "스트리밍 디스플레이 HDR" 옵션을 "클라이언트와 일치"로 설정할 경우 스트리밍 시작 직후 인코딩이 SDR로 되돌아가는 문제가 있습니다. 옵션을 반드시 "기본" 또는 "맞춤 설정"으로 두십시오.
-- 호스트에서 "NVFBC 캡처" 옵션을 켤 경우 캡처된 데이터가 HDR 색역으로 인코딩되지 않습니다. 이 옵션은 반드시 끄십시오.
-- Steam 업데이트로 streaming_client가 변경될 경우 플러그인이 동작하지 않을 수 있습니다. 플러그인을 업데이트할 수 없을 경우, 플러그인을 비활성화하거나 제거하고 Steam을 재시작하면 원래 상태로 복구할 수 있습니다.
+- For solving plugin errors, streaming problems and frame generation problems, see [Troubleshooting](docs/TROUBLESHOOTING.md#resolving-plugin-errors).
+- The plugin is not applied for about 15 seconds right after Steam starts (about 30 seconds after an abnormal shutdown). A stream started in that time is not shown in HDR; start the stream again once the plugin is ready.
+- If you start Remote Play right after installing LSFG-VK, frame generation does not work. In that case, restart Steam or reboot the device, then start Remote Play.
+- On the built-in display of a handheld device, clipping may occur in the HDR peak luminance range. On the built-in display, SteamOS limits the maximum luminance of HDR content to about 617 nits with the brightness slider at 100, and pixels brighter than this are shown as white. If a very bright area, such as the sun in the sky of a game, looks burnt out to white, you can reduce the problem by lowering the host game's maximum brightness to 800 nits or less, or by lowering Content Brightness.
+- If the host's "Streaming display HDR" option is set to "Match Client", the encoding falls back to SDR right after the stream starts. Always set the option to "Default" or "Custom".
+- If the host's "Use NVFBC capture on NVIDIA GPU" option is on, the captured data is not encoded in the HDR color gamut. Always turn this option off.
+- If a Steam update changes streaming_client, the plugin may stop working. If you can't update the plugin, disable or uninstall it and restart Steam to restore the original state.
 
-## 문서
+## Documents
 
-- [트러블슈팅](docs/TROUBLESHOOTING.md): 플러그인 오류 해결, HDR 스트리밍 문제 해결, 프레임 생성 문제 해결
-- [개발 정보](docs/DEVELOPMENT.md): 개발 환경, 동작 방식, 옵션, 파일 구조, 빌드, 수동 복구
+- [Troubleshooting](docs/TROUBLESHOOTING.md): solving plugin errors, HDR streaming problems and frame generation problems
+- [Development](docs/DEVELOPMENT.md): environment, how it works, options, file structure, building, manual recovery
 
-## 라이선스
+## License
 
-[GPL-3.0](LICENSE) 라이선스입니다. 이 프로젝트가 사용하는 서드파티 소프트웨어의 고지는 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)에 있습니다.
+Licensed under [GPL-3.0](LICENSE). Notices for the third-party software this project uses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
