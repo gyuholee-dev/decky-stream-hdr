@@ -351,6 +351,37 @@ class WrapperScriptTests(WrapperTestCase):
         wrapper.set_enabled(self.paths, True)
         self.assertEqual(self.run_wrapper(), "PRELOAD=%s ARGS=--a b" % self.paths.shim)
 
+    def run_display(self, upscale=True, gamescope=True, second_screen=True):
+        sockets = os.path.join(self.tmp, "unix")
+        with open(sockets, "w") as handle:
+            handle.write("0: 2 0 10000 0001 01 1 @/tmp/.X11-unix/X0\n")
+            if second_screen:
+                handle.write("0: 2 0 10000 0001 01 2 @/tmp/.X11-unix/X1\n")
+        self.paths = dataclasses.replace(self.paths, unix_sockets=sockets)
+        wrapper.install(self.paths)
+        wrapper.set_upscale(self.paths, upscale)
+        with open(self.paths.real, "w") as handle:
+            handle.write('#!/bin/sh\necho "$DISPLAY"\n')
+        os.chmod(self.paths.real, 0o755)
+        env = dict(os.environ, DISPLAY=":0", GAMESCOPE_WAYLAND_DISPLAY="gamescope-0")
+        if not gamescope:
+            del env["GAMESCOPE_WAYLAND_DISPLAY"]
+        result = subprocess.run([self.paths.client], capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip(), os.path.isfile(self.paths.stream_screen)
+
+    def test_a_stream_to_scale_up_starts_on_the_second_screen(self):
+        self.assertEqual(self.run_display(), (":1", True))
+
+    def test_it_stays_on_the_first_screen_without_upscaling(self):
+        self.assertEqual(self.run_display(upscale=False), (":0", False))
+
+    def test_it_stays_on_the_first_screen_outside_game_mode(self):
+        self.assertEqual(self.run_display(gamescope=False), (":0", False))
+
+    def test_it_stays_on_the_first_screen_when_there_is_only_one(self):
+        self.assertEqual(self.run_display(second_screen=False), (":0", False))
+
     def test_existing_preload_is_kept(self):
         wrapper.set_enabled(self.paths, True)
         self.assertEqual(self.run_wrapper("/other.so"), "PRELOAD=%s:/other.so ARGS=--a b" % self.paths.shim)
@@ -379,7 +410,7 @@ class WrapperScriptTests(WrapperTestCase):
 
     def test_an_older_wrapper_is_still_recognised_and_updated(self):
         wrapper.install(self.paths)
-        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v12", "streamhdr-wrapper v1")
+        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v13", "streamhdr-wrapper v1")
         with open(self.paths.client, "w") as handle:
             handle.write(old)
         self.assertTrue(wrapper.is_wrapper(self.paths.client))

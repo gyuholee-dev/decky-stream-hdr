@@ -138,7 +138,7 @@ def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run) ->
 
 
 MODE_CONTROL_ATOM = "GAMESCOPE_XWAYLAND_MODE_CONTROL"
-SERVER_ID_ATOM = "GAMESCOPE_XWAYLAND_SERVER_ID"
+STREAM_SERVER = 1  # the X server the wrapper starts a stream on that is to be scaled up (see the template)
 
 
 def screen_size(env_file: str, run: Runner = subprocess.run) -> Optional[Tuple[int, int]]:
@@ -156,8 +156,7 @@ def screen_size(env_file: str, run: Runner = subprocess.run) -> Optional[Tuple[i
 
 
 def set_game_resolution(width: int, height: int, env_file: str, run: Runner = subprocess.run) -> None:
-    """Makes gamescope run the game's X screen at this size and scale it up to the display, with the scaling
+    """Makes gamescope run the stream's X screen at this size and scale it up to the display, with the scaling
     mode and filter of the quick menu. It is the property Steam's game resolution setting uses; gamescope
     undoes it when the game ends."""
-    server = _get_cardinal(SERVER_ID_ATOM, env_file, run) or 0
-    _run_xprop(["-f", MODE_CONTROL_ATOM, "32c", "-set", MODE_CONTROL_ATOM, "%d, %d, %d, 0" % (server, width, height)], env_file, run)
+    _run_xprop(["-f", MODE_CONTROL_ATOM, "32c", "-set", MODE_CONTROL_ATOM, "%d, %d, %d, 0" % (STREAM_SERVER, width, height)], env_file, run)

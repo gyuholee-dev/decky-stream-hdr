@@ -46,7 +46,7 @@ def is_elf(path: str) -> bool:
 
 
 def render_wrapper(template_text: str, paths: Paths) -> str:
-    values = {"__SHIM__": paths.shim, "__FLAG__": paths.flag, "__LSFG__": paths.lsfg_flag, "__EVENT__": paths.stream_event, "__LAYERS__": paths.steam_layer_dir}
+    values = {"__SHIM__": paths.shim, "__FLAG__": paths.flag, "__LSFG__": paths.lsfg_flag, "__EVENT__": paths.stream_event, "__LAYERS__": paths.steam_layer_dir, "__UPSCALE__": paths.upscale_flag, "__SCREEN__": paths.stream_screen, "__SOCKETS__": paths.unix_sockets}
     for placeholder, value in values.items():
         template_text = template_text.replace(placeholder, value)
     return template_text
@@ -109,7 +109,7 @@ def _keep_original(paths: Paths) -> None:
     os.replace(tmp, paths.real)
 
 
-def needs_attention(paths: Paths, enabled: bool, lsfg: bool = False) -> bool:
+def needs_attention(paths: Paths, enabled: bool, lsfg: bool = False, upscale: bool = False) -> bool:
     """Cheap check, run when a file the wrapper relies on changed: is anything missing or out of line?
 
     The wrapper stays installed whether or not HDR is wanted (it reports when a stream starts); the
@@ -120,6 +120,7 @@ def needs_attention(paths: Paths, enabled: bool, lsfg: bool = False) -> bool:
         and os.path.isfile(paths.shim)
         and os.path.isfile(paths.flag) == enabled
         and os.path.isfile(paths.lsfg_flag) == lsfg
+        and os.path.isfile(paths.upscale_flag) == upscale
     )
 
 
@@ -173,6 +174,11 @@ def set_enabled(paths: Paths, enabled: bool) -> None:
     _set_flag(paths, paths.flag, enabled)
 
 
+def set_upscale(paths: Paths, enabled: bool) -> None:
+    """The flag exists while the stream is to be scaled up; the wrapper then starts it on the second X screen."""
+    _set_flag(paths, paths.upscale_flag, enabled)
+
+
 def set_lsfg(paths: Paths, enabled: bool, kind: str = "", stamp: Tuple[str, ...] = ()) -> None:
     """The flag exists while frame generation is wanted and known to work; the wrapper reads from it which
     version of LSFG-VK to prepare and which files must be unchanged (see lsfg.check)."""
@@ -203,7 +209,7 @@ def is_enabled(paths: Paths) -> bool:
 def uninstall(paths: Paths) -> None:
     """Remove everything this module created."""
     restore(paths)
-    for path in (paths.flag, paths.lsfg_flag, paths.shim, paths.stream_event, paths.host_gamut):
+    for path in (paths.flag, paths.lsfg_flag, paths.upscale_flag, paths.shim, paths.stream_event, paths.stream_screen, paths.host_gamut):
         if os.path.exists(path):
             os.remove(path)
 

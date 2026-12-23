@@ -60,6 +60,7 @@ class Controller:
         self._visualization_set = False  # True while a visualization turned on here may be showing
         self._listeners: List[Callable[[Dict[str, Any]], None]] = []
         self._look_applied = False  # True while the color LUT atom is set by us
+        self._scaled_from = None  # the display's size, while the stream's X screen is smaller because of us
         self._clock = clock
         self.steam_running = steam_running  # the wrapper only goes in while Steam is up (see maintain)
         self.steam_wait: Callable[[], float] = lambda: 0.0  # seconds until Steam has been up long enough
@@ -90,6 +91,7 @@ class Controller:
         self.refresh_lsfg()
         wrapper.set_enabled(self.paths, bool(self.settings.get("hdr_enabled")))
         self._write_lsfg_flag()
+        self._write_upscale_flag()
         self._clean = wrapper.is_elf(self.paths.client)
 
     def _restore_client(self) -> None:
@@ -208,6 +210,8 @@ class Controller:
         elif name == "paper_white":
             self.apply_paper_white()
             self._apply_look_setting()  # contrast and gamma are centered on the paper white
+        elif name == "upscale_enabled":
+            self._write_upscale_flag()
         else:
             self._apply_look_setting()
         return self.status()
@@ -236,6 +240,7 @@ class Controller:
                 # Steam has only just started: record the choice and leave the install to the pending check.
                 wrapper.set_enabled(self.paths, enabled)
                 self._write_lsfg_flag()
+                self._write_upscale_flag()
                 return
             result = wrapper.install(self.paths)
             self._wrapped_before = True
@@ -243,11 +248,13 @@ class Controller:
                 self.log.info("Streaming client wrapper %s", result)
             wrapper.set_enabled(self.paths, enabled)
             self._write_lsfg_flag()
+            self._write_upscale_flag()
         except wrapper.WrapperError as exc:
             self.error = exc.info()
             self.log.error("Wrapper problem: %s", exc)
             wrapper.set_enabled(self.paths, False)
             wrapper.set_lsfg(self.paths, False)
+            wrapper.set_upscale(self.paths, False)
         except OSError as exc:
             self.error = info_for("file_operation_failed", str(exc))
             self.log.error("File operation failed: %s", exc)
@@ -345,7 +352,7 @@ class Controller:
         own client. Puts the wrapper back, unless Steam keeps undoing it."""
         enabled = self.settings.get("hdr_enabled")
         self.refresh_lsfg()
-        if not self.safe and not self._gave_up and self.steam_running() and wrapper.needs_attention(self.paths, enabled, self._lsfg_wanted()):
+        if not self.safe and not self._gave_up and self.steam_running() and wrapper.needs_attention(self.paths, enabled, self._lsfg_wanted(), self._upscale_wanted()):
             if self._steam_restored_original() and self._too_many_restores():
                 self._give_up()
             else:
@@ -449,6 +456,7 @@ class Controller:
             self._apply_visualization()
             self._apply_render_size()
         else:
+            self._restore_render_size()
             self._remove_look()
             self._clear_visualization()
         self._changed()
@@ -456,17 +464,42 @@ class Controller:
     def _apply_render_size(self) -> None:
         """The client draws the stream at the display's size and scales it up itself, which leaves nothing for
         gamescope's scaler (FSR, NIS, the quick menu's scaling mode and filter). When Steam's resolution limit
-        is below the display's size, the stream is shown at that size and gamescope scales it up."""
-        if not self.settings.get("hdr_enabled") or not self.settings.get("upscale_enabled"):
+        is below the display's size, the stream is shown at that size and gamescope scales it up.
+
+        Only for a stream that the wrapper started on the second X screen: on the first one, Steam's interface
+        would shrink with it."""
+        if not self._upscale_wanted() or not os.path.isfile(self.paths.stream_screen):
             return
         try:
             limit = clientconfig.read_resolution_limit(os.path.dirname(os.path.dirname(self.paths.client)))
             screen = self.gs.screen_size(self.paths.gamescope_env)
             if limit and screen and limit[0] < screen[0] and limit[1] < screen[1]:
                 self.gs.set_game_resolution(limit[0], limit[1], self.paths.gamescope_env)
+                self._scaled_from = screen
                 self.log.info("Showing the stream at %dx%d on a %dx%d display", limit[0], limit[1], screen[0], screen[1])
         except (gamescope.GamescopeError, OSError) as exc:
             self.log.error("Could not set the stream's resolution: %s", exc)
+
+    def _restore_render_size(self) -> None:
+        """Gives the second X screen its size back, so that a game started on it later is not left with ours."""
+        if not self._scaled_from:
+            return
+        try:
+            self.gs.set_game_resolution(self._scaled_from[0], self._scaled_from[1], self.paths.gamescope_env)
+        except gamescope.GamescopeError as exc:
+            self.log.error("Could not restore the screen size: %s", exc)
+        self._scaled_from = None
+
+    def _upscale_wanted(self) -> bool:
+        return bool(self.settings.get("hdr_enabled")) and bool(self.settings.get("upscale_enabled"))
+
+    def _write_upscale_flag(self) -> None:
+        if self.safe or not os.path.isdir(os.path.dirname(self.paths.client)):
+            return
+        try:
+            wrapper.set_upscale(self.paths, self._upscale_wanted())
+        except OSError as exc:
+            self.log.error("Could not write the upscaling flag: %s", exc)
 
     def apply_look(self) -> None:
         current = self._look()

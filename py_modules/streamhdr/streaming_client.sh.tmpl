@@ -1,5 +1,5 @@
 #!/bin/sh
-# streamhdr-wrapper v12
+# streamhdr-wrapper v13
 # Installed by the StreamHDR Decky plugin in place of Steam's streaming_client.
 # The original binary is kept next to this file as streaming_client.real.
 # The __SHIM__, __FLAG__, __LSFG__, __EVENT__ and __LAYERS__ placeholders are replaced with absolute paths at install time.
@@ -7,6 +7,8 @@ SHIM="__SHIM__"
 FLAG="__FLAG__"
 LSFG="__LSFG__"
 EVENT="__EVENT__"
+UPSCALE="__UPSCALE__"
+SCREEN="__SCREEN__"
 # Frame generation. The plugin writes the flag only when it found that it will work; it names the version of
 # LSFG-VK on the first line and the state of the files it checked on the others ("path|size|mtime"). If any of
 # them is not the same now (Lossless Scaling was updated, say), this stream starts without frame generation:
@@ -98,6 +100,15 @@ if [ -n "$hotkey" ]; then
         set -- "$@" "$arg"
         count=$((count - 1))
     done
+fi
+# A stream that the plugin is to scale up is drawn on gamescope's second X screen, the one games use: changing the
+# size of the first, where Steam's own interface is, would cut off the quick menu. The second one is only reachable
+# through its abstract socket inside Steam's container, so it is looked up in the system's socket list.
+rm -f "$SCREEN" 2>/dev/null || true
+if [ -f "$UPSCALE" ] && [ -n "${GAMESCOPE_WAYLAND_DISPLAY:-}" ] && [ "${DISPLAY:-}" = ":0" ] &&
+    grep -q '@/tmp/\.X11-unix/X1$' "__SOCKETS__" 2>/dev/null; then
+    export DISPLAY=:1
+    { echo 1 > "$SCREEN"; } 2>/dev/null || true
 fi
 # Tell the plugin a stream is starting. After exec this process becomes the client, so $$ is its pid. The game
 # Steam names in the arguments (--appid) goes with it: read from the process just as it execs, it can be missing.

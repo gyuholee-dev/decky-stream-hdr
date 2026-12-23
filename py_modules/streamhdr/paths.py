@@ -77,6 +77,10 @@ class Paths:
     safe_mode: str
     steam_layer_dir: str = STEAM_LAYER_DIR  # see above
     proc_root: str = "/proc"
+    unix_sockets: str = "/proc/net/unix"
+    # Set while the stream is to be scaled up, and by the wrapper when it then started it on the second X screen.
+    upscale_flag: str = ""
+    stream_screen: str = ""
 
     @staticmethod
     def for_user(home: str, plugin_dir: str, uid: Optional[int] = None) -> "Paths":
@@ -113,5 +117,7 @@ class Paths:
             ls_dir=os.path.join(steam_root, "steamapps", "common", "Lossless Scaling"),
             ls_manifest=os.path.join(steam_root, "steamapps", "appmanifest_%s.acf" % LS_APP_ID),
             demo=os.path.join(data_dir, DEMO_NAME),
+            upscale_flag=os.path.join(data_dir, "upscale"),
+            stream_screen=os.path.join(data_dir, "stream_screen"),
             safe_mode=os.path.join(data_dir, SAFE_MODE_NAME),
         )

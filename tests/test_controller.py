@@ -361,16 +361,42 @@ class UpscaleTests(WrapperTestCase):
             handle.write('"streaming_v2"\n{\n\t"ClientConfig"\t\t"%s"\n}\n' % bytes(b"\x08\x03\x10\x80\x14\x18\xa0\x0b").hex())  # 2560x1440
         return Controller(self.paths, settings, gamescope_api=self.gs)
 
+    def start_stream(self, controller, second_screen=True):
+        """What the wrapper leaves behind when it starts a stream, then the plugin hearing of it."""
+        if second_screen:
+            os.makedirs(controller.paths.data_dir, exist_ok=True)
+            with open(controller.paths.stream_screen, "w") as handle:
+                handle.write("1\n")
+        controller.on_streaming_changed(True)
+
     def test_the_stream_is_scaled_up_by_default(self):
         controller = self.make()
-        controller.on_streaming_changed(True)
+        self.start_stream(controller)
         self.assertIn(("resolution", (2560, 1440)), self.gs.calls)
 
     def test_nothing_is_changed_with_upscaling_off(self):
         controller = self.make()
         controller.set_option("upscale_enabled", False)
-        controller.on_streaming_changed(True)
+        self.start_stream(controller)
         self.assertNotIn(("resolution", (2560, 1440)), self.gs.calls)
+
+    def test_a_stream_on_steams_own_screen_is_left_alone(self):
+        controller = self.make()
+        self.start_stream(controller, second_screen=False)
+        self.assertNotIn(("resolution", (2560, 1440)), self.gs.calls)
+
+    def test_the_screen_gets_its_size_back_after_the_stream(self):
+        controller = self.make()
+        self.start_stream(controller)
+        controller.on_streaming_changed(False)
+        self.assertEqual([call for call in self.gs.calls if call[0] == "resolution"][-1], ("resolution", (3840, 2160)))
+
+    def test_the_wrapper_is_told_whether_to_scale(self):
+        controller = self.make()
+        controller.start()
+        self.assertTrue(os.path.isfile(controller.paths.upscale_flag))
+        controller.set_option("upscale_enabled", False)
+        self.assertFalse(os.path.isfile(controller.paths.upscale_flag))
 
     def test_the_switch_cannot_change_during_a_stream(self):
         controller = self.make()
