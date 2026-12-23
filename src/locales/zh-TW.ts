@@ -16,6 +16,7 @@ export const zhTW: LocaleStrings = {
   lsfgReasonLsBranch: "請在 Steam 中將 Lossless Scaling 的測試版切換為 lsfg-vk 分支",
   lsfgReasonDllMissing: "找不到 Lossless Scaling 的 DLL 檔案。請驗證 Lossless Scaling 遊戲檔案的完整性",
   lsfgReasonProbeFailed: "已安裝的 LSFG-VK 與目前的 Lossless Scaling 不相容。請更新 LSFG-VK，並選擇 Lossless Scaling 的 lsfg-vk 分支",
+  lsfgReasonSteamRestart: "若要使用畫格生成，請重新啟動 Steam",
   paperWhiteDescription: "設定串流遊戲畫面的基準亮度。",
   contrastDescription: "調整 HDR 輸出的對比。OLED 螢幕建議維持預設值。",
   gammaDescription: "調整 HDR 輸出的 Gamma 值。OLED 螢幕建議設為 0.85～1.00。",

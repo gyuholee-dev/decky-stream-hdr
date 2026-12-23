@@ -19,6 +19,7 @@ export const ko: LocaleStrings = {
   lsfgReasonDllMissing: "Lossless Scaling의 DLL 파일을 찾지 못했습니다. Lossless Scaling의 게임 파일 무결성을 확인해 주십시오",
   lsfgReasonProbeFailed:
     "설치된 LSFG-VK가 이 Lossless Scaling과 맞지 않습니다. LSFG-VK를 업데이트하고 Lossless Scaling의 lsfg-vk 브랜치를 선택해 주십시오",
+  lsfgReasonSteamRestart: "프레임 생성을 사용하려면 Steam을 재시작해 주십시오",
   paperWhiteLabel: "Content Brightness",
   paperWhiteDescription: "스트리밍하는 게임 화면의 기준 밝기를 결정합니다.",
   contrastDescription: "HDR 출력의 대비를 조정합니다. OLED 디스플레이일 경우 기본값을 권장합니다.",

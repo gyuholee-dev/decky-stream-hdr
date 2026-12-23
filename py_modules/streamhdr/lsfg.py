@@ -101,6 +101,7 @@ READY = "ready"
 LS_BRANCH = "lsfg-vk"
 LS_INSTALLED = "4"  # Steam's StateFlags of an installation that is complete and not being updated
 PROBE_SECONDS = 15
+LAYER_NAMES = {"v1": "VK_LAYER_LS_frame_generation", "v2": "VK_LAYER_LSFGVK_frame_generation"}
 
 _ANY_VERSION = re.compile(r"^version\s*=\s*(\d+)", re.MULTILINE)
 _DLL = re.compile(r"""^\s*dll\s*=\s*(["'])(.*?)\1""", re.MULTILINE)
@@ -111,7 +112,7 @@ _STATE_FLAGS = re.compile(r'"StateFlags"\s+"(\d+)"')
 
 class Check(NamedTuple):
     reason: str  # READY, or why not: lsfg_missing, config_missing, engine_mismatch, ls_missing, ls_updating,
-    # ls_branch, dll_missing, probe_failed
+    # ls_branch, dll_missing, probe_failed, steam_restart
     kind: str = ""  # "v1" or "v2" once the engine is known
     stamp: Tuple[str, ...] = ()  # the state of the files it was decided on, one "path|size|mtime" each
 
@@ -151,6 +152,34 @@ def _ls_manifest_for(dll: str, default: str) -> str:
     if os.path.basename(common) == "common" and os.path.basename(game):
         return os.path.join(os.path.dirname(common), "appmanifest_%s.acf" % LS_APP_ID)
     return default
+
+
+def layer_listed(paths: Paths, name: str) -> Optional[bool]:
+    """Whether the running Steam offers the layer to the streaming client. None: it cannot be told (Steam is not
+    running, or does not run in a container that can be read)."""
+    try:
+        pids = [entry for entry in os.listdir(paths.proc_root) if entry.isdigit()]
+    except OSError:
+        return None
+    entry = re.compile(r'"name"\s*:\s*"%s"' % re.escape(name))
+    for pid in pids:
+        process = os.path.join(paths.proc_root, pid)
+        try:
+            with open(os.path.join(process, "cmdline"), "rb") as handle:
+                program = handle.read().split(b"\0", 1)[0]
+        except OSError:
+            continue
+        if not program.endswith(b"/steamrt64/steam"):
+            continue
+        folder = os.path.join(process, "root", paths.steam_layer_dir.lstrip("/"))
+        try:
+            files = [os.path.join(folder, file) for file in os.listdir(folder) if file.endswith(".json")]
+        except OSError:
+            continue  # Steam's launcher, outside the container
+        texts = [text for text in map(_read, files) if text]
+        if texts:
+            return any(entry.search(text) for text in texts)
+    return None
 
 
 def check(paths: Paths, probe: Optional[Probe] = None) -> Check:
@@ -199,6 +228,8 @@ def check(paths: Paths, probe: Optional[Probe] = None) -> Check:
             return Check("config_missing", kind)
         if probe is not None and probe(paths, profile.group(2), stamp) is False:
             return Check("probe_failed", kind, stamp)
+    if layer_listed(paths, LAYER_NAMES[kind]) is False:
+        return Check("steam_restart", kind, stamp)
     return Check(READY, kind, stamp)
 
 

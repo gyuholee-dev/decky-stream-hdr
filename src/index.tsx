@@ -134,6 +134,7 @@ function lsfgReason(texts: typeof strings, state: string): string {
     ls_branch: texts.lsfgReasonLsBranch,
     dll_missing: texts.lsfgReasonDllMissing,
     probe_failed: texts.lsfgReasonProbeFailed,
+    steam_restart: texts.lsfgReasonSteamRestart,
   };
   return reasons[state] ?? texts.lsfgUnavailableDescription;
 }

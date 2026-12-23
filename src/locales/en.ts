@@ -27,6 +27,7 @@ export const en = {
   lsfgReasonDllMissing: "The Lossless Scaling DLL was not found. Verify the game files of Lossless Scaling",
   lsfgReasonProbeFailed:
     "The installed LSFG-VK does not work with this Lossless Scaling. Update LSFG-VK and select the lsfg-vk branch of Lossless Scaling",
+  lsfgReasonSteamRestart: "Please restart Steam to use frame generation",
   paperWhiteLabel: "Content Brightness",
   paperWhiteDescription: "Sets the reference brightness of the streamed game screen.",
   contrastLabel: "Contrast",

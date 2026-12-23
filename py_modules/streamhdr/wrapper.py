@@ -46,7 +46,7 @@ def is_elf(path: str) -> bool:
 
 
 def render_wrapper(template_text: str, paths: Paths) -> str:
-    values = {"__SHIM__": paths.shim, "__FLAG__": paths.flag, "__LSFG__": paths.lsfg_flag, "__EVENT__": paths.stream_event}
+    values = {"__SHIM__": paths.shim, "__FLAG__": paths.flag, "__LSFG__": paths.lsfg_flag, "__EVENT__": paths.stream_event, "__LAYERS__": paths.steam_layer_dir}
     for placeholder, value in values.items():
         template_text = template_text.replace(placeholder, value)
     return template_text

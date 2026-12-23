@@ -18,7 +18,7 @@ function Preview() {
   const [remountKey, setRemountKey] = useState(0);
   const [unreachable, setUnreachable] = useState(knobs.unreachable);
   const [streaming, setStreaming] = useState(false);
-  const [lsfg, setLsfg] = useState(true);
+  const [lsfg, setLsfg] = useState("ready");
   const [pending, setPending] = useState(false);
   const [missed, setMissed] = useState(false);
   const [demo, setDemo] = useState(false);
@@ -96,15 +96,21 @@ function Preview() {
           </select>
         </label>
         <label>
-          <input
-            type="checkbox"
-            checked={lsfg}
+          Frame generation
+          <select
+            value={lsfg}
             onChange={(event) => {
-              patchState({ lsfg_available: event.target.checked });
-              setLsfg(event.target.checked);
+              patchState({ lsfg_state: event.target.value, lsfg_available: event.target.value === "ready" });
+              setLsfg(event.target.value);
+              remount();
             }}
-          />
-          LSFG-VK installed
+          >
+            {["ready", "lsfg_missing", "config_missing", "engine_mismatch", "ls_missing", "ls_updating", "ls_branch", "dll_missing", "probe_failed", "steam_restart"].map((state) => (
+              <option key={state} value={state}>
+                {state}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           <input

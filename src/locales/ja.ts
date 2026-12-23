@@ -17,6 +17,7 @@ export const ja: LocaleStrings = {
   lsfgReasonDllMissing: "Lossless ScalingのDLLが見つかりません。Lossless Scalingのゲームファイルの整合性を確認してください",
   lsfgReasonProbeFailed:
     "インストールされているLSFG-VKは、このLossless Scalingに対応していません。LSFG-VKを更新し、Lossless Scalingのlsfg-vkブランチを選択してください",
+  lsfgReasonSteamRestart: "フレーム生成を使うには、Steamを再起動してください",
   paperWhiteDescription: "ストリーミングするゲーム画面の基準となる明るさを設定します。",
   contrastDescription: "HDR出力のコントラストを調整します。OLEDディスプレイでは初期値のままがおすすめです。",
   gammaDescription: "HDR出力のガンマを調整します。OLEDディスプレイでは0.85～1.00がおすすめです。",

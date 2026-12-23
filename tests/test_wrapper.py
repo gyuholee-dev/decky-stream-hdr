@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import shutil
 import subprocess
@@ -132,6 +133,21 @@ class FrameGenerationTests(WrapperTestCase):
 
         wrapper.set_enabled(self.paths, True)
         self.assertEqual(self.run_client("v2", before=update_lossless_scaling), self.off())
+
+    def test_a_layer_that_steam_does_not_offer_keeps_the_stream_without_it(self):
+        folder = os.path.join(self.paths.data_dir, "layers")
+        self.paths = dataclasses.replace(self.paths, steam_layer_dir=folder)
+        os.makedirs(folder)
+        listed = os.path.join(folder, "0.json")
+        with open(listed, "w") as handle:
+            handle.write('{"layer": {"name" : "VK_LAYER_VALVE_steam_overlay_64"}}')
+        wrapper.install(self.paths)
+        wrapper.set_enabled(self.paths, True)
+        self.assertEqual(self.run_client("v2"), self.off())
+        with open(listed, "w") as handle:
+            handle.write('{"layer": {"name" : "VK_LAYER_LSFGVK_frame_generation"}}')
+        add_profile = lambda: lsfg.ensure_profile(self.paths)
+        self.assertIn("PROFILE=StreamHDR", self.run_client("v2", before=add_profile))
 
     def test_a_removed_file_keeps_the_stream_without_it(self):
         wrapper.set_enabled(self.paths, True)
@@ -363,7 +379,7 @@ class WrapperScriptTests(WrapperTestCase):
 
     def test_an_older_wrapper_is_still_recognised_and_updated(self):
         wrapper.install(self.paths)
-        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v11", "streamhdr-wrapper v1")
+        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v12", "streamhdr-wrapper v1")
         with open(self.paths.client, "w") as handle:
             handle.write(old)
         self.assertTrue(wrapper.is_wrapper(self.paths.client))

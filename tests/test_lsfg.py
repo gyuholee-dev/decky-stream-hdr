@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import subprocess
 import unittest
@@ -104,6 +105,35 @@ class CheckTests(WrapperTestCase):
     def test_version_2_is_not_probed(self):
         lsfg_env.build(self.paths, "v2")
         self.assertEqual(lsfg.check(self.paths, lambda *args: self.fail("probed")).reason, "ready")
+
+
+class LayerListTests(WrapperTestCase):
+    """A LSFG-VK installed after Steam started is not offered to the streaming client."""
+
+    def steam(self, layer, program=b"/s/steamrt64/steam"):
+        """A pretend running Steam whose container lists `layer`."""
+        proc = os.path.join(self.tmp, "proc")
+        process = os.path.join(proc, "42")
+        folder = os.path.join(process, "root", "layers")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(process, "cmdline"), "wb") as handle:
+            handle.write(program + b"\0-silent\0")
+        with open(os.path.join(folder, "0.json"), "w") as handle:
+            handle.write('{"layer": {"name" : "%s"}}' % layer)
+        self.paths = dataclasses.replace(self.paths, proc_root=proc, steam_layer_dir="/layers")
+
+    def test_a_layer_that_is_not_listed_asks_for_a_restart(self):
+        lsfg_env.build(self.paths, "v2")
+        self.steam(lsfg.LAYER_NAMES["v1"])
+        self.assertEqual(lsfg.check(self.paths).reason, "steam_restart")
+        self.steam(lsfg.LAYER_NAMES["v2"])
+        self.assertEqual(lsfg.check(self.paths).reason, lsfg.READY)
+
+    def test_without_a_readable_list_it_is_not_held_against(self):
+        lsfg_env.build(self.paths, "v1")
+        self.steam("x", program=b"/usr/bin/other")
+        self.assertIsNone(lsfg.layer_listed(self.paths, lsfg.LAYER_NAMES["v1"]))
+        self.assertEqual(lsfg.check(self.paths).reason, lsfg.READY)
 
 
 class StampTests(WrapperTestCase):

@@ -1,8 +1,8 @@
 #!/bin/sh
-# streamhdr-wrapper v11
+# streamhdr-wrapper v12
 # Installed by the StreamHDR Decky plugin in place of Steam's streaming_client.
 # The original binary is kept next to this file as streaming_client.real.
-# The __SHIM__, __FLAG__, __LSFG__ and __EVENT__ placeholders are replaced with absolute paths at install time.
+# The __SHIM__, __FLAG__, __LSFG__, __EVENT__ and __LAYERS__ placeholders are replaced with absolute paths at install time.
 SHIM="__SHIM__"
 FLAG="__FLAG__"
 LSFG="__LSFG__"
@@ -26,6 +26,14 @@ if [ -f "$LSFG" ]; then
             lsfg_same=""
         fi
     done < "$LSFG"
+    # This runs inside Steam's container, whose list of Vulkan layers was made when Steam started. A LSFG-VK
+    # installed since then is not in it, and the client would run without it.
+    layers="$(cat "__LAYERS__"/*.json 2>/dev/null)"
+    if [ -n "$layers" ]; then
+        layer="VK_LAYER_LS_frame_generation"
+        [ "$lsfg_kind" = "v2" ] && layer="VK_LAYER_LSFGVK_frame_generation"
+        printf '%s' "$layers" | grep -q "\"$layer\"" || lsfg_same=""
+    fi
     conf="${HOME:-}/.config/lsfg-vk/conf.toml"
     if [ -n "$lsfg_same" ]; then
         if [ "$lsfg_kind" = "v2" ]; then

@@ -16,7 +16,7 @@ StreamHDR은 스트리밍 클라이언트(`streaming_client`)의 동작을 수�
 - **FSR 업스케일링:** SteamOS의 내장 FSR을 스트리밍에 적용합니다. 외장 모니터나 TV를 통해 출력할 때 낮은 대역폭으로도 4K HDR 화면을 얻을 수 있습니다.
 - **밝기 보정:** HDR 화면이 올바른 밝기로 렌더링되도록 기준 밝기를 맞춥니다. 사용자의 선호에 따라 실시간으로 조정할 수 있습니다.
 - **색상 조정:** 플러그인에 설정된 대비, 감마, 채도를 스트리밍에 적용합니다. 사용자의 선호에 따라 실시간으로 조정할 수 있습니다.
-- **프레임 생성:** LSFG-VK에서 선택한 프로필을 스트리밍에 적용합니다. 배수 등의 설정은 실시간으로 조정할 수 있습니다.
+- **프레임 생성:** LSFG-VK의 StreamHDR 전용 프로필을 스트리밍에 적용합니다. 배수 등의 설정은 실시간으로 조정할 수 있습니다.
 - **HDR 분석 도구:** HDR 시각화와 스트림 정보를 확인할 수 있습니다.
 
 ## 설치 방법
@@ -56,8 +56,9 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 
 ### 프레임 생성
 
-- [LSFG-VK](https://lsfg-vk.dev/)와 [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/)의 설치가 필요합니다.
-- 프레임 생성에는 LSFG-VK에서 현재 선택된 프로필의 설정이 적용됩니다. HDR 출력을 위해서는 반드시 LSFG-VK 설정에서 HDR Mode를 켜 주십시오.
+- [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk) 0.15.0 이상 버전과 [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/) 3.3.0 이상 버전의 설치가 필요합니다.
+- LSFG-VK는 비공식 커뮤니티 플러그인 [Decky LSFG-VK](https://github.com/xXJSONDeruloXx/decky-lsfg-vk)를 설치하십시오. [Lossless Scaling](https://store.steampowered.com/app/993090/Lossless_Scaling/)은 설치 후 반드시 lsfg-vk 브랜치를 선택하십시오. 데키 스토어의 LSFG-VK 플러그인이나 Lossless Scaling의 다른 브랜치는 프레임 생성이 동작하지 않을 수 있습니다.
+- 프레임 생성에는 LSFG-VK의 "StreamHDR" 프로필 설정이 적용됩니다. 이 프로필은 플러그인이 추가하며, 배수 등의 설정을 바꾸려면 LSFG-VK의 프로필 목록에서 "StreamHDR"을 선택하십시오.
 - 퀵 메뉴 > 성능 메뉴에서 프레임 속도 제한을 최대로 설정하거나 프레임 속도 제한을 해제하십시오. VRR 지원 디스플레이일 경우 VRR 활성화를 켜 주십시오.
 - 게임 내 메뉴에서 프레임 제한을 60으로 맞추고, 프레임 생성(DLSS FG, 부드러운 모션 등)은 끄기를 권장합니다.
 
@@ -68,6 +69,7 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 - Gamma: HDR 출력의 감마를 조정합니다. OLED 디스플레이에서는 0.85~1.00을 권장합니다.
 - Saturation: HDR 출력의 채도를 조정합니다. OLED 디스플레이에서는 125~135%를 권장합니다.
 - 모든 값은 스트리밍 중에도 변경할 수 있으며 변경 즉시 적용됩니다.
+- 스트리밍 중에 "이 게임의 프로필 저장"을 켜면 위의 네 값을 해당 게임의 설정으로 따로 저장합니다. 끄면 그 게임의 프로필을 삭제하고 Global 설정을 사용합니다.
 
 ### 분석 도구
 
@@ -84,7 +86,7 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 - 호스트(게임을 실행하는 PC): HDR 게임을 원활하게 실행 가능한 사양의 PC에서 Steam을 실행하여 Remote Play 페어링을 설정해야 합니다.
 - 클라이언트(스트리밍을 실행하는 기기): HDR 디스플레이가 내장되거나 또는 외장으로 연결된 기기에서 SteamOS를 게임 모드로 실행해야 합니다.
 - 네트워크: 고대역폭 저지연 네트워크 환경을 권장합니다. 거치 기기일 경우 1GbE 이상 속도의 유선 연결을 권장하며, 핸드헬드 기기일 경우 Wi-Fi 절전을 끄는 걸 권장합니다.
-- 프레임 생성(선택 사항): 클라이언트에 LSFG-VK와 Lossless Scaling이 설치되어 있어야 합니다.
+- 프레임 생성(선택 사항): 클라이언트에 Decky LSFG-VK와 Lossless Scaling이 설치되어 있어야 합니다.
 - Lenovo Legion Go 2 등 OLED 내장 디스플레이가 탑재된 기기에서 HDR 스트리밍을 할 경우, 콘텐츠 휘도 제한 완화가 확인된 SteamOS 3.10.1 이상 버전을 권장합니다.
 - Steam에 2026년 10월부터 추가된 PyroWave 동영상 옵션을 필수로 사용해야 합니다. PyroWave는 Steam의 일반 대역폭 제한이 적용되지 않고 전송량이 1Gbps 이상으로 매우 큽니다(YUV 4:4:4 켬, 품질 조정 2에서 1080p 기준 최대 1.2Gbps, 6GHz Wi-Fi 연결에서 테스트). 스트리밍 플레이 중 프레임레이트 저하나 스터터링이 나타날 경우 YUV 4:4:4를 끄고 품질 조정을 1 이하로 낮추십시오 (1080p 기준 약 620~730Mbps).
 
@@ -116,7 +118,8 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 - PyroWave 동영상: 켬 (YUV 4:4:4 끔, 자동 비트 전송률 켬, 품질 조정 1)
 - 낮은 지연 시간 네트워크: 켬
 - 퀵 메뉴 > 성능: 프레임 속도 제한 최대, VRR 활성화 켜기, 비율 모드 맞춤, 스케일링 필터 선명도 필터, 선명도 2
-- 설정 > 개발자: Wi-Fi 전원 관리 사용 끔, HDR 호환성 테스트 켬
+- 설정 > 인터넷: Wi-Fi 전원 관리 사용 끔
+- 설정 > 개발자: HDR 호환성 테스트 켬
 - 무선 스트리밍일 경우, [WiFi Locker](https://github.com/felipejfc/decky-wifi-locker)를 통한 Wi-Fi 연결 고정
 
 ## 알려진 문제

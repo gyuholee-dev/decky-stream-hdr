@@ -25,6 +25,9 @@ LSFG1_MANIFEST_NAME = "VkLayer_LS_frame_generation.json"  # LSFG-VK 1
 LS_APP_ID = "993090"  # Lossless Scaling, which provides the DLL that LSFG-VK reads
 LSFG_USER_MANIFEST_DIR = os.path.join(".local", "share", "vulkan", "implicit_layer.d")
 LSFG_SYSTEM_MANIFEST_DIRS = ("/usr/share/vulkan/implicit_layer.d", "/etc/vulkan/implicit_layer.d")
+# The Vulkan layers that Steam's runtime container offers to what runs in it, as that container sees them. Steam
+# collects them when it starts: a layer installed later is not there until Steam is restarted.
+STEAM_LAYER_DIR = "/usr/lib/pressure-vessel/overrides/share/vulkan/implicit_layer.d"
 
 # Where Steam keeps its files, in the order they are tried. The first is the usual place (SteamOS and
 # most distributions); the others are links or older locations that point at the same folder.
@@ -72,6 +75,8 @@ class Paths:
     ls_manifest: str  # Steam's record of that installation
     demo: str
     safe_mode: str
+    steam_layer_dir: str = STEAM_LAYER_DIR  # see above
+    proc_root: str = "/proc"
 
     @staticmethod
     def for_user(home: str, plugin_dir: str, uid: Optional[int] = None) -> "Paths":
