@@ -238,6 +238,16 @@ class StreamInfoTests(WrapperTestCase):
         controller.set_option("paper_white", 300)
         self.assertEqual(controller.stream_info()["peak"], 735.0 * 300 / 200)
 
+    def test_a_stream_that_outlasts_the_plugin_keeps_its_starting_brightness(self):
+        first = self.make()
+        first.find_pid = lambda: 4321
+        first.on_streaming_changed(True)  # started with 200
+        first.set_option("paper_white", 300)
+        second = self.make()  # the plugin reloaded during the stream
+        second.find_pid = lambda: 4321
+        second.on_streaming_changed(True)
+        self.assertEqual(second.stream_info()["peak"], first.stream_info()["peak"])
+
     def test_visualization_is_drawn_only_while_streaming(self):
         controller = self.make()
         self.assertEqual(controller.set_visualization("heatmap")["visualization"], "heatmap")

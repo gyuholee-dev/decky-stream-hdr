@@ -67,6 +67,7 @@ class Plugin:
         self.controller.steam_wait = self.events.seconds_to_wait
         self.controller.find_unapplied = self.events.watch_unapplied_stream
         self.controller.find_appid = self.events.stream_appid
+        self.controller.find_pid = self.events.stream_pid
         if not self.controller.safe:  # in safe mode nothing is watched either
             self._begin()
             self.watcher.start()

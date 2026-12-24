@@ -81,6 +81,7 @@ class Paths:
     # Set while the stream is to be scaled up, and by the wrapper when it then started it on the second X screen.
     upscale_flag: str = ""
     stream_screen: str = ""
+    stream_white: str = ""  # the paper white the running stream started with (see controller.py)
     render_pause: str = ""  # set while the stream is to be held still (see freeze.py)
 
     @staticmethod
@@ -120,6 +121,7 @@ class Paths:
             demo=os.path.join(data_dir, DEMO_NAME),
             upscale_flag=os.path.join(data_dir, "upscale"),
             stream_screen=os.path.join(data_dir, "stream_screen"),
+            stream_white=os.path.join(data_dir, "stream_white"),
             safe_mode=os.path.join(data_dir, SAFE_MODE_NAME),
             render_pause=os.path.join(data_dir, "render_pause"),
         )

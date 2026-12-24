@@ -343,6 +343,10 @@ class Events:
             self._inotify.close()
             self._inotify = None
 
+    def stream_pid(self) -> Optional[int]:
+        """The process of the tracked stream."""
+        return self._tracked_pid
+
     def stream_appid(self) -> Optional[str]:
         """The app id of the game that the tracked stream shows. May be called from a worker thread."""
         pid = self._tracked_pid

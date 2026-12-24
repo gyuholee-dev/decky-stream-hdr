@@ -54,6 +54,7 @@ class Controller:
         self.missed_stream = False  # a stream that started without the plugin is still running
         self.find_unapplied: Callable[[], bool] = lambda: False  # see Events.watch_unapplied_stream
         self.find_appid: Callable[[], Optional[str]] = lambda: None  # see Events.stream_appid
+        self.find_pid: Callable[[], Optional[int]] = lambda: None  # see Events.stream_pid
         self._stream_paper_white = 0  # the paper white the running stream started with
         # The visualization chosen in the panel. It is an override laid over whatever is drawn otherwise (Steam's
         # developer menu included), so it starts at "off" and does not reflect what others have turned on.
@@ -502,17 +503,46 @@ class Controller:
         # A game with a profile of its own brings its color settings for as long as it is streamed.
         self.settings.use_game(self.find_appid() if streaming else None)
         if streaming:
-            # The stream is drawn with the global value (see apply_paper_white).
-            self._stream_paper_white = self.settings.get_global("paper_white")
+            self._stream_paper_white = self._started_paper_white()
             self.apply_look()
             self._apply_visualization()
             self._apply_render_size()
         else:
+            self._forget_started_paper_white()
             self._restore_render_size()
             self._remove_look()
             self._clear_visualization()
         self._apply_freeze()
         self._changed()
+
+    def _started_paper_white(self) -> int:
+        """The paper white the running stream is drawn with: the global value at its start (see apply_paper_white).
+        It is kept in a file, because a stream can outlast the plugin (a restart or an update of Decky)."""
+        pid = self.find_pid()
+        if pid is not None and self.paths.stream_white:
+            try:
+                with open(self.paths.stream_white, "r", encoding="ascii") as handle:
+                    saved_pid, nits = (int(part) for part in handle.read().split())
+                if saved_pid == pid and nits > 0:
+                    return nits
+            except (OSError, ValueError):
+                pass
+        nits = self.settings.get_global("paper_white")
+        if pid is not None and self.paths.stream_white:
+            try:
+                os.makedirs(os.path.dirname(self.paths.stream_white), exist_ok=True)
+                with open(self.paths.stream_white, "w", encoding="ascii") as handle:
+                    handle.write("%d %d\n" % (pid, nits))
+            except OSError as exc:
+                self.log.error("Could not remember the stream's brightness: %s", exc)
+        return nits
+
+    def _forget_started_paper_white(self) -> None:
+        try:
+            if self.paths.stream_white:
+                os.remove(self.paths.stream_white)
+        except OSError:
+            pass
 
     def _apply_render_size(self) -> None:
         """The client draws the stream at the display's size and scales it up itself, which leaves nothing for
@@ -539,7 +569,9 @@ class Controller:
         if not self._scaled_from:
             return
         try:
-            self.gs.set_game_resolution(self._scaled_from[0], self._scaled_from[1], self.paths.gamescope_env)
+            # The display's size now: it may have been plugged in or out during the stream.
+            screen = self.gs.screen_size(self.paths.gamescope_env) or self._scaled_from
+            self.gs.set_game_resolution(screen[0], screen[1], self.paths.gamescope_env)
         except gamescope.GamescopeError as exc:
             self.log.error("Could not restore the screen size: %s", exc)
         self._scaled_from = None
