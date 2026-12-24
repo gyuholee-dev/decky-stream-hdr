@@ -28,10 +28,10 @@ function publish(next: Partial<Snapshot>) {
 // A status that did not answer a change of the user's: it must not undo a change that is still on its way.
 function receive(next: Status) {
   const previous = snapshot.status;
-  if (!previous || pending === 0) return publish({ status: next });
+  if (!previous || pending === 0) return publish({ status: next, failed: false });
   const kept: Partial<Status> = {};
   for (const key of USER_VALUES) Object.assign(kept, { [key]: previous[key] });
-  publish({ status: { ...next, ...kept } });
+  publish({ status: { ...next, ...kept }, failed: false });
 }
 
 export function refresh() {
@@ -59,7 +59,7 @@ function send(request: Promise<Status>) {
   pending += 1;
   request
     .then((reply) => {
-      if (id === latest) publish({ status: reply });
+      if (id === latest) publish({ status: reply, failed: false });
     })
     .catch(() => publish({ failed: true }))
     .finally(() => {

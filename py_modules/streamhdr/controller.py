@@ -115,6 +115,10 @@ class Controller:
 
     def enter_safe_mode(self) -> None:
         """Stop doing anything until the user ends it, also after a restart of the device."""
+        with self._lock:
+            self._enter_safe_mode_locked()
+
+    def _enter_safe_mode_locked(self) -> None:
         try:
             os.makedirs(self.paths.data_dir, exist_ok=True)
             with open(self.paths.safe_mode, "w", encoding="ascii"):
@@ -148,6 +152,10 @@ class Controller:
 
     def stop(self) -> None:
         """Called when the plugin unloads: put Steam's original client and the display back."""
+        with self._lock:
+            self._stop_locked()
+
+    def _stop_locked(self) -> None:
         self.release_freeze()
         self._clear_visualization()
         self._remove_look()
@@ -158,12 +166,15 @@ class Controller:
             self.log.error("Could not restore the streaming client: %s", exc)
 
     def uninstall(self) -> None:
+        with self._lock:
+            self._uninstall_locked()
+
+    def _uninstall_locked(self) -> None:
         self.release_freeze()
         self._clear_visualization()
         self._remove_look()
         try:
             wrapper.uninstall(self.paths)
-            lsfg.remove_profile(self.paths)
             shutil.rmtree(self.paths.luts_dir, ignore_errors=True)
             for path in (self.paths.paper_white, self.paths.safe_mode):
                 if os.path.exists(path):
@@ -381,8 +392,14 @@ class Controller:
     def maintain(self) -> None:
         """Called when the files the wrapper relies on changed and stayed quiet: Steam may have restored its
         own client. Puts the wrapper back, unless Steam keeps undoing it."""
-        enabled = self.settings.get("hdr_enabled")
         self.refresh_lsfg()
+        with self._lock:
+            if not self._closed:  # not after the plugin has put everything back
+                self._maintain_locked()
+        self._changed()
+
+    def _maintain_locked(self) -> None:
+        enabled = self.settings.get("hdr_enabled")
         if not self.safe and not self._gave_up and self.steam_running() and wrapper.needs_attention(self.paths, enabled, self._lsfg_wanted(), self._upscale_wanted()):
             if self._steam_restored_original() and self._too_many_restores():
                 self._give_up()
@@ -392,11 +409,14 @@ class Controller:
                 if self.error is None and previous is None:
                     self.log.info("Reinstalled the streaming client wrapper")
                 self.check_missed_stream()
-        self._changed()
 
     def on_steam_exited(self) -> None:
         """A Steam client process ended (Steam is restarting or shutting down): put the original client back,
         so that Steam's size check at its next start passes and it does not repair the file and restart."""
+        with self._lock:
+            self._on_steam_exited_locked()
+
+    def _on_steam_exited_locked(self) -> None:
         self.set_menu_open(False)
         try:
             if wrapper.restore(self.paths):

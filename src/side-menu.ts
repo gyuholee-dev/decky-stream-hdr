@@ -36,5 +36,6 @@ export function watchSideMenu() {
     stop?.();
     games?.unregister();
     focus?.unregister();
+    void setMenuOpen(false); // nobody is left to say that the menu closed
   };
 }

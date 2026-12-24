@@ -225,12 +225,28 @@ int SDL_hid_read_timeout(void *device, unsigned char *data, size_t length, int m
     return bytes > 0 && paused() ? 0 : bytes;
 }
 
-/* Key, mouse, joystick, gamepad and touch input. Devices coming and going are not input. */
-static bool is_input_event(uint32_t type) {
-    return (type >= 0x300 && type <= 0x303) || (type >= 0x400 && type <= 0x403)
-        || (type >= 0x600 && type <= 0x604) || type == 0x607
-        || (type >= 0x650 && type <= 0x652) || (type >= 0x656 && type <= 0x65A)
-        || (type >= 0x700 && type <= 0x702);
+#define AXIS_AT_REST 8000  /* about the usual dead zone of a stick */
+
+/* Key, mouse, joystick, gamepad and touch input is swallowed. Letting go (key up, button up, finger lifted, a
+ * stick or hat back in the middle) is handed on, so that nothing held while the freeze began stays held.
+ * Devices coming and going are not input. */
+static bool swallowed(void *event) {
+    unsigned char *bytes = event;
+    uint32_t type = *(uint32_t *)event;
+    if (type == 0x600 || type == 0x650) {  /* joystick and gamepad axis: the value is at byte 24 */
+        int16_t value;
+        memcpy(&value, bytes + 24, sizeof value);
+        if (value <= -AXIS_AT_REST || value >= AXIS_AT_REST) return true;
+        value = 0;
+        memcpy(bytes + 24, &value, sizeof value);
+        return false;
+    }
+    if (type == 0x602) return bytes[21] != 0;  /* joystick hat: 0 is centered */
+    return type == 0x300 || type == 0x302 || type == 0x303        /* key down, text */
+        || type == 0x400 || type == 0x401 || type == 0x403        /* mouse motion, button down, wheel */
+        || type == 0x601 || type == 0x603 || type == 0x651        /* joystick ball and button down, gamepad button down */
+        || type == 0x656 || type == 0x657 || type == 0x659        /* gamepad touchpad, sensor */
+        || type == 0x700 || type == 0x702;                        /* finger down, motion */
 }
 
 typedef bool (*PollEventFunction)(void *);
@@ -240,7 +256,7 @@ bool SDL_PollEvent(void *event) {
     if (!real) real = (PollEventFunction)dlsym(RTLD_NEXT, "SDL_PollEvent");
     if (!real) return false;
     while (real(event)) {
-        if (!event || !is_input_event(*(uint32_t *)event) || !paused()) return true;
+        if (!event || !paused() || !swallowed(event)) return true;
     }
     return false;
 }

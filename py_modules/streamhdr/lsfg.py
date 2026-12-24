@@ -14,11 +14,13 @@ LSFG-VK 1 keeps its own "current profile".
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
 import shutil
 import subprocess
+import threading
 from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from .paths import LS_APP_ID, Paths
@@ -64,6 +66,18 @@ def _join(blocks: List[List[str]]) -> str:
     return "\n".join(line for block in blocks for line in block).rstrip() + "\n"
 
 
+_WRITING = threading.Lock()
+
+
+def _one_writer(function: Callable[[Paths], None]) -> Callable[[Paths], None]:
+    """Status requests run side by side: two writers would cut each other's temporary file short."""
+    @functools.wraps(function)
+    def alone(paths: Paths) -> None:
+        with _WRITING:
+            function(paths)
+    return alone
+
+
 def _replace(path: str, text: str) -> None:
     target = os.path.realpath(path)  # a linked configuration stays a link
     tmp = target + ".streamhdr-tmp"
@@ -73,6 +87,7 @@ def _replace(path: str, text: str) -> None:
     os.replace(tmp, target)
 
 
+@_one_writer
 def ensure_profile(paths: Paths) -> None:
     """Adds our profile when it is not there. An existing one keeps the user's settings."""
     if not available(paths):
@@ -86,13 +101,6 @@ def ensure_profile(paths: Paths) -> None:
     elif not any(_ACTIVE_IN.match(line) for line in ours):
         ours.insert(1, 'active_in = ["%s"]' % LIST_ID)
         _replace(paths.lsfg_config, _join(blocks))
-
-
-def remove_profile(paths: Paths) -> None:
-    text = _read(paths.lsfg_config)
-    blocks = _blocks(text)
-    if any(_is_ours(block) for block in blocks):
-        _replace(paths.lsfg_config, _join([block for block in blocks if not _is_ours(block)]))
 
 
 # -- is frame generation going to work ----------------------------------------------------------------------

@@ -17,6 +17,7 @@ import ctypes.util
 import logging
 import os
 import struct
+import threading
 from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 
 from .paths import Paths
@@ -288,6 +289,7 @@ class Events:
         self._on_stream_launch = on_stream_launch
         self._launch_timer: Optional[asyncio.TimerHandle] = None
         self._unapplied_fd: Optional[int] = None
+        self._unapplied_lock = threading.Lock()
         self._delay = delay or (lambda: debounce)  # how long to wait: the controller may change it
         self._absent_interval = 0.0  # how long to wait before looking again while Steam is not running
         self._age_of = age_of or (lambda pid: process_age(pid, proc_root))
@@ -334,6 +336,7 @@ class Events:
             self._launch_timer = None
         self._untrack()
         self._forget_unapplied()
+        self._streaming = False  # or the next stream after a restart of the watching would go unnoticed
         for pid in list(self._steam_fds):
             self._forget_steam(pid)
         if self._inotify is not None:
@@ -427,6 +430,10 @@ class Events:
     def watch_unapplied_stream(self) -> bool:
         """True while a stream that started without the plugin runs. Looked for only when asked; once found,
         its end is waited for. May be called from a worker thread."""
+        with self._unapplied_lock:
+            return self._watch_unapplied_locked()
+
+    def _watch_unapplied_locked(self) -> bool:
         if self._unapplied_fd is not None:
             return True
         pid = find_unapplied_pid(self._proc_root)
@@ -441,11 +448,12 @@ class Events:
         return True
 
     def _forget_unapplied(self) -> None:
-        if self._unapplied_fd is None:
-            return
-        self._loop.remove_reader(self._unapplied_fd)
-        os.close(self._unapplied_fd)
-        self._unapplied_fd = None
+        with self._unapplied_lock:
+            if self._unapplied_fd is None:
+                return
+            self._loop.remove_reader(self._unapplied_fd)
+            os.close(self._unapplied_fd)
+            self._unapplied_fd = None
 
     def _unapplied_ended(self) -> None:
         self._forget_unapplied()

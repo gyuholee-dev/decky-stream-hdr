@@ -104,8 +104,6 @@ class FrameGenerationTests(WrapperTestCase):
         lsfg_env.build(self.paths, "v2", config=changed)
         lsfg.ensure_profile(self.paths)
         self.assertEqual(self.read_config(), changed)
-        lsfg.remove_profile(self.paths)
-        self.assertEqual(self.read_config(), CONFIG)
 
     def test_the_profile_is_only_made_for_version_2(self):
         self.assertFalse(lsfg.available(self.paths))
