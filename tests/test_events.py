@@ -356,6 +356,17 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.steam_exits, [1])
         self.assertFalse(self.events.steam_running())
 
+    async def test_a_steam_exit_is_followed_by_a_check_although_no_file_changed(self):
+        # Desktop Mode to Game Mode: the original client is already in place, so nothing is written.
+        make_proc(self.proc, 812, [STEAM_CLIENT, "-silent"])
+        self.make_events(debounce=0.03).start()
+        self.end_process(812)
+        await self.settle()
+        make_proc(self.proc, 813, [STEAM_CLIENT, "-gamepadui"])
+        await asyncio.sleep(0.15)
+        self.assertTrue(self.files_changed)
+        self.assertTrue(self.events.steam_running())
+
     async def test_a_steam_process_started_by_a_running_steam_is_not_a_steam_exit(self):
         make_proc(self.proc, 820, [STEAM_CLIENT, "-gamepadui"])
         make_proc(self.proc, 821, [STEAM_CLIENT, "-gamepadui"], ppid=820)

@@ -531,6 +531,9 @@ class Events:
         if self._on_steam_exit is not None:
             self._on_steam_exit()
         self._track_steam()
+        # The next Steam needs the wrapper. No file changes when the original was already in place (after
+        # Desktop Mode, for one), so the check has to be asked for here.
+        self.request_check()
 
     # -- the streaming client process --------------------------------------
 
