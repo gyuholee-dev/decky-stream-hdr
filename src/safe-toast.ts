@@ -52,7 +52,7 @@ export function watchSafeMode(): () => void {
     reportSafeToast(how, Math.round((Date.now() - started) / 1000)).catch(() => {});
   };
   const follow = (status: Status) => {
-    safe = status.plugin === "safe";
+    safe = status.plugin === "safe" && !status.desktop;
     if (!safe) told = false;
     else if (!told && !waiting) void tell();
   };

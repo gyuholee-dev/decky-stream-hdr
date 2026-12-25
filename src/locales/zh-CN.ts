@@ -6,8 +6,6 @@ import type { LocaleStrings } from "./types";
 export const zhCN: LocaleStrings = {
   hdrToggleDescription: "通过 Steam 串流时，编码和渲染都使用 HDR。主机和客户端的推荐设置请查看 Info。",
   upscaleToggleDescription: "让分辨率限制、缩放模式和缩放滤波器对串流画面生效。推荐设置请查看 Info。",
-  freezeToggleLabel: "菜单打开时冻结串流",
-  freezeToggleDescription: "在 Steam 菜单或快捷访问菜单打开期间暂停串流客户端。",
   lsfgToggleDescription: "用 LSFG-VK 帧生成让串流画面更流畅。建议关闭主机端的帧生成。",
   lsfgUnavailableDescription: "目前无法使用帧生成",
   lsfgReasonLsfgMissing: "要在串流中使用帧生成，需要安装 Decky LSFG-VK 0.15",
@@ -164,6 +162,7 @@ export const zhCN: LocaleStrings = {
   safeExitButton: "退出安全模式",
   safeExitDescription: "要退出安全模式并重新启用 StreamHDR 吗？",
   safeExitConfirmButton: "退出",
+  desktopNotice: "StreamHDR 在桌面模式下不运行。",
   pendingNotice: "StreamHDR 正在启动。请在准备就绪后开始串流。",
   missedPendingNotice: "本次串流未应用 StreamHDR。请稍候，等待启动完成。",
   missedReadyNotice: "请重新开始串流，以应用 StreamHDR。",

@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from streamhdr import lsfg, wrapper
 from streamhdr.paths import Paths
@@ -68,9 +69,18 @@ class FrameGenerationTests(WrapperTestCase):
         for name in ("LD_PRELOAD", "LSFGVK_PROFILE", "LSFG_PROCESS", "STREAMHDR_NO_HDR", "STREAMHDR_LSFG", "DISABLE_LSFGVK"):
             env.pop(name, None)
         env["HOME"] = os.path.dirname(os.path.dirname(os.path.dirname(self.paths.lsfg_config)))
+        env["GAMESCOPE_WAYLAND_DISPLAY"] = "gamescope-0" if self.game_mode else ""
         result = subprocess.run([self.paths.client, *args], capture_output=True, text=True, env=env)
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         return result.stdout.strip()
+
+    game_mode = True
+
+    def test_desktop_mode_runs_the_original_untouched(self):
+        self.game_mode = False
+        wrapper.set_enabled(self.paths, True)
+        self.assertEqual(self.run_client("v2"), "OFF= V1= ON= PROFILE= NOHDR= PRELOAD=")
+        self.assertFalse(os.path.exists(self.paths.stream_event))
 
     def preload(self, hdr=True):
         return "NOHDR=%s PRELOAD=%s" % ("" if hdr else "1", self.paths.shim)
@@ -322,6 +332,12 @@ class FlagTests(WrapperTestCase):
 class WrapperScriptTests(WrapperTestCase):
     """Runs the generated script with a stand-in for the real client."""
 
+    def setUp(self):
+        super().setUp()
+        game_mode = mock.patch.dict(os.environ, {"GAMESCOPE_WAYLAND_DISPLAY": "gamescope-0"})
+        game_mode.start()
+        self.addCleanup(game_mode.stop)
+
     def run_wrapper(self, preload=None):
         wrapper.install(self.paths)
         with open(self.paths.real, "w") as handle:
@@ -408,7 +424,7 @@ class WrapperScriptTests(WrapperTestCase):
 
     def test_an_older_wrapper_is_still_recognised_and_updated(self):
         wrapper.install(self.paths)
-        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v13", "streamhdr-wrapper v1")
+        old = self.read(self.paths.client).decode().replace("streamhdr-wrapper v14", "streamhdr-wrapper v1")
         with open(self.paths.client, "w") as handle:
             handle.write(old)
         self.assertTrue(wrapper.is_wrapper(self.paths.client))

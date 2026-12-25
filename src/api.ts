@@ -3,7 +3,7 @@ import { callable } from "@decky/api";
 import type { ErrorInfo } from "./strings";
 
 // The names of the options: see py_modules/streamhdr/options.json.
-export type OptionName = "hdr_enabled" | "lsfg_enabled" | "upscale_enabled" | "freeze_enabled" | "paper_white" | "contrast" | "gamma" | "saturation";
+export type OptionName = "hdr_enabled" | "lsfg_enabled" | "upscale_enabled" | "paper_white" | "contrast" | "gamma" | "saturation";
 
 // What is drawn over the screen to inspect HDR.
 export type Visualization = "off" | "analysis" | "heatmap" | "heatmap_extended" | "heatmap_classic";
@@ -27,11 +27,12 @@ export interface Status {
   plugin: PluginState;
   stream: StreamState;
   demo: boolean; // draw the panel in its demo state, for screenshots
+  desktop?: boolean; // Desktop Mode: the plugin does nothing
+  overlay_hotkey?: string; // the saved Controller Overlay button ("": none saved yet)
   hdr_enabled: boolean;
   hdr_active: boolean;
   lsfg_enabled: boolean;
   upscale_enabled: boolean;
-  freeze_enabled: boolean;
   game?: { appid: string; name?: string } | null; // the game that is streamed now (the preview names it)
   game_profile?: boolean; // that game has color settings of its own
   lsfg_available: boolean; // frame generation is known to work
@@ -58,6 +59,8 @@ export interface StreamInfo {
 
 // Thin wrappers around backend methods defined in main.py.
 export const getStatus = callable<[], Status>("get_status");
+export const setOverlayHotkey = callable<[value: string], void>("set_overlay_hotkey");
+export const setOverlayOpen = callable<[open: boolean], void>("set_overlay_open");
 export const exitSafeMode = callable<[], Status>("exit_safe_mode");
 export const reportSafeToast = callable<[how: string, seconds: number], void>("report_safe_toast");
 export const setOption = callable<[name: OptionName, value: number | boolean], Status>("set_option");

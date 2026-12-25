@@ -81,8 +81,8 @@ class Paths:
     # Set while the stream is to be scaled up, and by the wrapper when it then started it on the second X screen.
     upscale_flag: str = ""
     stream_screen: str = ""
+    input_block: str = ""  # holds our PID while the stream is to get no input
     stream_white: str = ""  # the paper white the running stream started with (see controller.py)
-    render_pause: str = ""  # set while the stream is to be held still (see freeze.py)
 
     @staticmethod
     def for_user(home: str, plugin_dir: str, uid: Optional[int] = None) -> "Paths":
@@ -122,6 +122,6 @@ class Paths:
             upscale_flag=os.path.join(data_dir, "upscale"),
             stream_screen=os.path.join(data_dir, "stream_screen"),
             stream_white=os.path.join(data_dir, "stream_white"),
+            input_block=os.path.join(data_dir, "input_block"),
             safe_mode=os.path.join(data_dir, SAFE_MODE_NAME),
-            render_pause=os.path.join(data_dir, "render_pause"),
         )

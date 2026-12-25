@@ -13,9 +13,10 @@ import { KeepAll } from "./keep-all";
 import { Notice, NoticeTone } from "./notice";
 import { FieldContext, OptionSlider, OptionToggle } from "./option-fields";
 import { OverlayHotkey } from "./overlay-hotkey-field";
+import { watchOverlayInput } from "./overlay-input";
+import { watchOverlayHotkey } from "./overlay-keep";
 import { watchMissedStream } from "./missed-toast";
 import { watchReady } from "./ready-toast";
-import { watchSideMenu } from "./side-menu";
 import { watchSafeMode } from "./safe-toast";
 import { refresh, useStatus } from "./status";
 import { ErrorInfo, errorText, strings } from "./strings";
@@ -151,6 +152,8 @@ function Panel() {
   if (failed) return <Message tone="error" text={strings.statusUnavailable} />;
   if (!status) return <Message tone="info" text={strings.statusLoading} />;
 
+  if (status.desktop) return <Message tone="info" text={strings.desktopNotice} />;
+
   const view = panelView(status.plugin, status.stream, status.demo);
   const field = { status, view, change };
   const notices: Record<NoticeKind, string> = {
@@ -202,7 +205,6 @@ function Panel() {
           description={status.lsfg_available || view.demo ? strings.lsfgToggleDescription : lsfgReason(strings, status.lsfg_state)}
           unavailable={!status.lsfg_available && !view.demo}
         />
-        <OptionToggle {...field} name="freeze_enabled" label={strings.freezeToggleLabel} description={strings.freezeToggleDescription} />
         <OverlayHotkey locked={view.lockAll || view.lockStreamFrozen} />
         <ColorAdjustment field={field} locked={view.lockAll} />
         <AnalysisTools status={status} view={view} />
@@ -271,7 +273,8 @@ export default definePlugin(() => {
   const stopWatchingSafeMode = watchSafeMode();
   const stopWatchingMissedStream = watchMissedStream();
   const stopWatchingReady = watchReady();
-  const stopWatchingSideMenu = watchSideMenu();
+  const stopWatchingOverlayHotkey = watchOverlayHotkey();
+  const stopWatchingOverlayInput = watchOverlayInput();
 
   return {
     name: strings.pluginName,
@@ -283,7 +286,8 @@ export default definePlugin(() => {
       stopWatchingSafeMode();
       stopWatchingMissedStream();
       stopWatchingReady();
-      stopWatchingSideMenu();
+      stopWatchingOverlayHotkey();
+      stopWatchingOverlayInput();
     },
   };
 });

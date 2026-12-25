@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.join(decky.DECKY_PLUGIN_DIR, "py_modules"))
 
 from streamhdr import safemode  # noqa: E402
 from streamhdr.controller import Controller  # noqa: E402
-from streamhdr.events import Events  # noqa: E402
+from streamhdr.events import Events, desktop_mode  # noqa: E402
 from streamhdr.paths import Paths  # noqa: E402
 from streamhdr.settings import Settings  # noqa: E402
 
@@ -28,6 +28,7 @@ class Plugin:
         paths = Paths.for_user(decky.DECKY_USER_HOME, decky.DECKY_PLUGIN_DIR, uid)
         settings = Settings(os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json"))
         self.controller = Controller(paths, settings, decky.logger)
+        self.controller.desktop = lambda: desktop_mode(paths.proc_root)
         decky.logger.info("StreamHDR backend loaded (user=%s)", decky.DECKY_USER)
 
         loop = self._loop = asyncio.get_running_loop()
@@ -70,7 +71,8 @@ class Plugin:
         self.controller.find_pid = self.events.stream_pid
         if not self.controller.safe:  # in safe mode nothing is watched either
             self._begin()
-            self.watcher.start()
+            if not self.controller.desktop():
+                self.watcher.start()
 
     def _begin(self):
         self.events.start()
@@ -83,6 +85,8 @@ class Plugin:
 
     def _enter_safe_mode(self):
         """Runs in a worker thread (see react)."""
+        if self.controller.desktop():
+            return
         self._loop.call_soon_threadsafe(self.events.stop)
         self.controller.enter_safe_mode()
 
@@ -98,7 +102,6 @@ class Plugin:
 
     async def _unload(self):
         decky.logger.info("StreamHDR backend unloading")
-        self.controller.release_freeze()  # first: Decky may kill the process before the rest is done
         if self.watcher:
             self.watcher.stop()
             self.watcher = None
@@ -118,9 +121,11 @@ class Plugin:
         # One thread, in the order the requests arrived: a slider held down sends many, and the last one must win.
         return await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_option, name, value)
 
-    async def set_menu_open(self, open: bool):
-        # In the order the reports arrived, like the options.
-        await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_menu_open, open)
+    async def set_overlay_hotkey(self, value: str):
+        await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_overlay_hotkey, value)
+
+    async def set_overlay_open(self, open: bool):
+        await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_overlay_open, open)
 
     async def set_game_profile(self, enabled: bool):
         return await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_game_profile, enabled)

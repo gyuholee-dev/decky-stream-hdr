@@ -1,5 +1,5 @@
 #!/bin/sh
-# streamhdr-wrapper v13
+# streamhdr-wrapper v14
 # Installed by the StreamHDR Decky plugin in place of Steam's streaming_client.
 # The original binary is kept next to this file as streaming_client.real.
 # The __SHIM__, __FLAG__, __LSFG__, __EVENT__ and __LAYERS__ placeholders are replaced with absolute paths at install time.
@@ -9,6 +9,10 @@ LSFG="__LSFG__"
 EVENT="__EVENT__"
 UPSCALE="__UPSCALE__"
 SCREEN="__SCREEN__"
+# Desktop Mode (no gamescope): the plugin does nothing at all, the original client runs as Steam called it.
+if [ -z "${GAMESCOPE_WAYLAND_DISPLAY:-}" ]; then
+    exec "$(dirname "$0")/streaming_client.real" "$@"
+fi
 # Frame generation. The plugin writes the flag only when it found that it will work; it names the version of
 # LSFG-VK on the first line and the state of the files it checked on the others ("path|size|mtime"). If any of
 # them is not the same now (Lossless Scaling was updated, say), this stream starts without frame generation:
@@ -105,7 +109,7 @@ fi
 # size of the first, where Steam's own interface is, would cut off the quick menu. The second one is only reachable
 # through its abstract socket inside Steam's container, so it is looked up in the system's socket list.
 rm -f "$SCREEN" 2>/dev/null || true
-if [ -f "$UPSCALE" ] && [ -n "${GAMESCOPE_WAYLAND_DISPLAY:-}" ] && [ "${DISPLAY:-}" = ":0" ] &&
+if [ -f "$UPSCALE" ] && [ "${DISPLAY:-}" = ":0" ] &&
     grep -q '@/tmp/\.X11-unix/X1$' "__SOCKETS__" 2>/dev/null; then
     export DISPLAY=:1
     { echo 1 > "$SCREEN"; } 2>/dev/null || true

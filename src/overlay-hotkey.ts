@@ -64,6 +64,10 @@ function parseFields(data: Uint8Array): Field[] {
   return fields;
 }
 
+export function hasHotkey(config: ArrayBuffer): boolean {
+  return parseFields(new Uint8Array(config)).some((entry) => entry.number === HOTKEY_FIELD);
+}
+
 export function readHotkey(config: ArrayBuffer): string {
   const field = parseFields(new Uint8Array(config)).find((entry) => entry.number === HOTKEY_FIELD);
   return field ? new TextDecoder().decode(field.value) : DEFAULT_HOTKEY;
@@ -90,7 +94,7 @@ export function writeHotkey(config: ArrayBuffer, hotkey: string): string {
 // The hotkey now set in Steam (null until Steam has reported it), and a way to change it. Steam reports its settings again when they change, also when the user changes the same
 // setting on Steam's own page.
 // The quick access panel's own SteamClient has no RemotePlay; the page that opened it (Steam's main page) does.
-function findRemotePlay() {
+export function findRemotePlay() {
   const own = typeof SteamClient === "undefined" ? undefined : SteamClient.RemotePlay;
   return own ?? (window.opener as Window | null)?.SteamClient?.RemotePlay;
 }

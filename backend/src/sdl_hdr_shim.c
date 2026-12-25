@@ -22,9 +22,8 @@
  *
  * With STREAMHDR_NO_HDR set, none of the above is done.
  *
- * While the file render_pause exists and names a living process, the stream is held still behind a Steam
- * menu: nothing is drawn, silence is played and no input is handed to the client. The client itself keeps
- * running, because a stopped one loses its connection.
+ * While the file input_block exists and names a living process, a Steam menu covers the stream and no input is
+ * handed to the client (a stream on gamescope's second X screen would otherwise go on sending it).
  *
  * The gamut and range of the video textures the client creates, such as "BT.2020 HDR", are
  * written to the file host_gamut in the plugin data folder, for the plugin's panel.
@@ -177,12 +176,11 @@ static void follow_lsfg_config(SDL_Renderer *renderer, unsigned int frame) {
         frames_to_restore = FRAMES_VSYNC_SWITCHED;
 }
 
-/* True while the plugin holds the stream still. A file left by a plugin that was killed does not count. */
-static bool paused(void) {
+static bool input_blocked(void) {
     const char *home = getenv("HOME");
     if (!home) return false;
     char path[512];
-    snprintf(path, sizeof path, "%s/.local/share/decky-stream-hdr/render_pause", home);
+    snprintf(path, sizeof path, "%s/.local/share/decky-stream-hdr/input_block", home);
     FILE *file = fopen(path, "r");
     if (!file) return false;
     int pid = 0;
@@ -191,53 +189,38 @@ static bool paused(void) {
     return read == 1 && pid > 0 && (kill(pid, 0) == 0 || errno == EPERM);
 }
 
-typedef bool (*RenderTextureFunction)(SDL_Renderer *, void *, const void *, const void *);
+typedef int (*HidReadTimeoutFunction)(void *, unsigned char *, size_t, int);
 
-bool SDL_RenderTexture(SDL_Renderer *renderer, void *texture, const void *source, const void *destination) {
-    static RenderTextureFunction real = NULL;
-    if (!real) real = (RenderTextureFunction)dlsym(RTLD_NEXT, "SDL_RenderTexture");
-    if (paused()) return true;
-    return real ? real(renderer, texture, source, destination) : false;
-}
-
-typedef bool (*PutAudioStreamDataFunction)(void *, const void *, int);
-
-/* Silence goes out in place of the stream's sound, so that the audio keeps its timing. */
-bool SDL_PutAudioStreamData(void *stream, const void *data, int length) {
-    static PutAudioStreamDataFunction real = NULL;
-    static const unsigned char silence[4096];
-    if (!real) real = (PutAudioStreamDataFunction)dlsym(RTLD_NEXT, "SDL_PutAudioStreamData");
-    if (!real) return false;
-    if (!paused()) return real(stream, data, length);
-    for (int left = length; left > 0; left -= (int)sizeof silence)
-        if (!real(stream, silence, left < (int)sizeof silence ? left : (int)sizeof silence)) return false;
+/* The Steam Deck's state report, which the built-in controller sends: 01 00 09 40, a packet number, then the
+ * state. Clears everything that can be held: buttons and trackpads (bytes 8 to 23), the turning rates (30 to 35),
+ * and triggers, sticks and pad pressure (44 to 59). False for any other report. */
+static bool let_go(unsigned char *report, int length) {
+    if (length != 64 || report[0] != 0x01 || report[1] != 0x00 || report[2] != 0x09) return false;
+    memset(report + 8, 0, 16);
+    memset(report + 30, 0, 6);
+    memset(report + 44, 0, 16);
     return true;
 }
 
-typedef int (*HidReadTimeoutFunction)(void *, unsigned char *, size_t, int);
-
-/* The client reads the controller itself. Reports are still read, so none pile up, but not handed on. */
+/* The client reads the controller itself. While blocked, its state reports say that nothing is touched, so that
+ * whatever was held when the menu opened is released on the host; other reports are not handed on. */
 int SDL_hid_read_timeout(void *device, unsigned char *data, size_t length, int milliseconds) {
     static HidReadTimeoutFunction real = NULL;
     if (!real) real = (HidReadTimeoutFunction)dlsym(RTLD_NEXT, "SDL_hid_read_timeout");
     if (!real) return -1;
     int bytes = real(device, data, length, milliseconds);
-    return bytes > 0 && paused() ? 0 : bytes;
+    if (bytes <= 0 || !input_blocked()) return bytes;
+    return let_go(data, bytes) ? bytes : 0;
 }
 
-#define AXIS_AT_REST 8000  /* about the usual dead zone of a stick */
-
 /* Key, mouse, joystick, gamepad and touch input is swallowed. Letting go (key up, button up, finger lifted, a
- * stick or hat back in the middle) is handed on, so that nothing held while the freeze began stays held.
+ * hat back in the middle) is handed on, and a stick or trigger is handed on as at rest, so that nothing held while the block began stays held.
  * Devices coming and going are not input. */
 static bool swallowed(void *event) {
     unsigned char *bytes = event;
     uint32_t type = *(uint32_t *)event;
     if (type == 0x600 || type == 0x650) {  /* joystick and gamepad axis: the value is at byte 24 */
-        int16_t value;
-        memcpy(&value, bytes + 24, sizeof value);
-        if (value <= -AXIS_AT_REST || value >= AXIS_AT_REST) return true;
-        value = 0;
+        int16_t value = 0;  /* handed on as at rest, so that a stick or trigger held when the menu opened is released */
         memcpy(bytes + 24, &value, sizeof value);
         return false;
     }
@@ -249,6 +232,48 @@ static bool swallowed(void *event) {
         || type == 0x700 || type == 0x702;                        /* finger down, motion */
 }
 
+/* The client also takes controller events as they are queued, through event watches, which SDL_PollEvent's filter
+ * does not reach. Each watch it adds is wrapped so that the same input is kept from it. */
+typedef bool (*EventWatch)(void *, void *);
+typedef bool (*AddEventWatchFunction)(EventWatch, void *);
+typedef void (*RemoveEventWatchFunction)(EventWatch, void *);
+static struct watch { EventWatch filter; void *userdata; } watches[16];
+
+static bool watched(void *slot, void *event) {
+    struct watch *watch = slot;
+    EventWatch filter = watch->filter;
+    if (!filter || (event && input_blocked() && swallowed(event))) return true;
+    return filter(watch->userdata, event);
+}
+
+bool SDL_AddEventWatch(EventWatch filter, void *userdata) {
+    static AddEventWatchFunction real = NULL;
+    if (!real) real = (AddEventWatchFunction)dlsym(RTLD_NEXT, "SDL_AddEventWatch");
+    if (!real) return false;
+    for (size_t i = 0; i < sizeof watches / sizeof *watches; i++) {
+        if (watches[i].filter) continue;
+        watches[i].userdata = userdata;
+        watches[i].filter = filter;
+        if (real(watched, &watches[i])) return true;
+        watches[i].filter = NULL;
+        return false;
+    }
+    return real(filter, userdata);
+}
+
+void SDL_RemoveEventWatch(EventWatch filter, void *userdata) {
+    static RemoveEventWatchFunction real = NULL;
+    if (!real) real = (RemoveEventWatchFunction)dlsym(RTLD_NEXT, "SDL_RemoveEventWatch");
+    if (!real) return;
+    for (size_t i = 0; i < sizeof watches / sizeof *watches; i++) {
+        if (watches[i].filter != filter || watches[i].userdata != userdata) continue;
+        real(watched, &watches[i]);
+        watches[i].filter = NULL;
+        return;
+    }
+    real(filter, userdata);
+}
+
 typedef bool (*PollEventFunction)(void *);
 
 bool SDL_PollEvent(void *event) {
@@ -256,7 +281,7 @@ bool SDL_PollEvent(void *event) {
     if (!real) real = (PollEventFunction)dlsym(RTLD_NEXT, "SDL_PollEvent");
     if (!real) return false;
     while (real(event)) {
-        if (!event || !paused() || !swallowed(event)) return true;
+        if (!event || !input_blocked() || !swallowed(event)) return true;
     }
     return false;
 }
@@ -264,14 +289,6 @@ bool SDL_PollEvent(void *event) {
 bool SDL_RenderPresent(SDL_Renderer *renderer) {
     static RenderPresentFunction real = NULL;
     if (!real) real = (RenderPresentFunction)dlsym(RTLD_NEXT, "SDL_RenderPresent");
-    if (paused()) {
-        static RenderPresentFunction flush = NULL;
-        if (!flush) flush = (RenderPresentFunction)dlsym(RTLD_NEXT, "SDL_FlushRenderer");
-        if (flush) flush(renderer);
-        struct timespec frame_time = {0, 16000000};  /* in place of the wait for vsync */
-        nanosleep(&frame_time, NULL);
-        return true;
-    }
     bool presented = real ? real(renderer) : false;
     static unsigned int frames = 0;
     follow_lsfg_config(renderer, frames++);

@@ -15,7 +15,7 @@ const AFTER_STREAM_MS = 2000;
 
 // The plugin is ready when its wrapper is in place with the injected library and no error or safe mode is set.
 function isReady(status: Status): boolean {
-  return status.plugin === "ready" && status.wrapper.wrapped && status.wrapper.shim_installed;
+  return !status.desktop && status.plugin === "ready" && status.wrapper.wrapped && status.wrapper.shim_installed;
 }
 
 export function watchReady(): () => void {

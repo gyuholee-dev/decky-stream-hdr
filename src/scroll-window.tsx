@@ -29,6 +29,12 @@ export function ScrollWindow({ children, onCancel, endRef }: { children: ReactNo
     if (panel) setOverflowing(panel.scrollHeight > panel.clientHeight);
   }, [children]);
 
+  // Steam hands out the focus when the page opens, before the content can take it, so nothing has it and the d-pad
+  // does nothing. Take it as soon as the content is a focus target.
+  useEffect(() => {
+    if (overflowing) panelRef.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true });
+  }, [overflowing]);
+
   // The button in `endRef`, at the bottom of the content, takes the focus when it comes into view, and gives it back to the window
   // once it has left the view.
   const endButton = () => endRef?.current?.querySelector("button") ?? null;

@@ -56,6 +56,49 @@ class YoungSteamTests(WrapperTestCase):
         self.assertEqual(controller.status()["plugin"], "ready")
 
 
+class DesktopModeTests(WrapperTestCase):
+    def test_nothing_is_installed_or_changed_and_a_wrapper_is_taken_out(self):
+        gs = FakeGamescope()
+        controller = Controller(self.paths, Settings(os.path.join(self.tmp, "settings.json")), gamescope_api=gs)
+        wrapper.install(self.paths)
+        controller.desktop = lambda: True
+        controller.start()
+        self.assertFalse(wrapper.is_wrapper(self.paths.client))
+        controller.maintain()
+        status = controller.set_option("paper_white", 300)
+        self.assertFalse(wrapper.is_wrapper(self.paths.client))
+        self.assertEqual((status["desktop"], status["paper_white"]), (True, 200))
+        self.assertEqual(gs.calls, [])
+
+
+class OverlayInputTests(WrapperTestCase):
+    def test_input_is_blocked_only_for_a_scaled_stream_behind_the_interface(self):
+        controller = Controller(self.paths, Settings(os.path.join(self.tmp, "settings.json")), gamescope_api=FakeGamescope())
+        flag = self.paths.input_block
+        controller.streaming = True
+        os.makedirs(os.path.dirname(flag), exist_ok=True)
+        controller.set_overlay_open(True)  # on Steam's own screen: nothing to do
+        self.assertFalse(os.path.exists(flag))
+        with open(self.paths.stream_screen, "w") as handle:
+            handle.write("1")
+        controller.set_overlay_open(True)
+        with open(flag) as handle:
+            self.assertEqual(int(handle.read()), os.getpid())
+        controller.set_overlay_open(False)
+        self.assertFalse(os.path.exists(flag))
+
+
+class OverlayHotkeyTests(WrapperTestCase):
+    def test_the_button_is_saved_and_survives_a_reset_and_a_restart(self):
+        path = os.path.join(self.tmp, "settings.json")
+        controller = Controller(self.paths, Settings(path), gamescope_api=FakeGamescope())
+        controller.set_overlay_hotkey("start")
+        controller.set_overlay_hotkey("nonsense")
+        controller.reset_settings()
+        self.assertEqual(controller.status()["overlay_hotkey"], "start")
+        self.assertEqual(Settings(path).overlay_hotkey, "start")
+
+
 class FrameGenerationTests(WrapperTestCase):
     """Frame generation stays off while it is not known to work, whatever the switch says."""
 
@@ -247,6 +290,13 @@ class StreamInfoTests(WrapperTestCase):
         second.find_pid = lambda: 4321
         second.on_streaming_changed(True)
         self.assertEqual(second.stream_info()["peak"], first.stream_info()["peak"])
+
+    def test_a_color_problem_does_not_outlive_the_stream_or_steam(self):
+        controller = self.make()
+        for end in (lambda: controller.on_streaming_changed(False), controller.on_steam_exited):
+            controller.look_error = {"code": "env_missing"}
+            end()
+            self.assertIsNone(controller.status()["look_error"])
 
     def test_visualization_is_drawn_only_while_streaming(self):
         controller = self.make()

@@ -14,7 +14,6 @@ export interface PreviewStatus {
   missed_stream: boolean;
   lsfg_enabled: boolean;
   upscale_enabled: boolean;
-  freeze_enabled: boolean;
   game?: { appid: string; name: string } | null;
   game_profile?: boolean;
   lsfg_available: boolean;

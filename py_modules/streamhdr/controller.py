@@ -11,7 +11,6 @@ from typing import Any, Callable, Deque, Dict, List, Optional
 
 from . import clientconfig, gamescope, look, lsfg, options, paperwhite, streaminfo, wrapper
 from .errors import info_for
-from .freeze import Freezer
 from .paths import Paths
 from .settings import Settings
 
@@ -51,6 +50,7 @@ class Controller:
         self.look_error: Optional[Dict[str, Any]] = None
         self.paper_white_error: Optional[Dict[str, Any]] = None
         self.streaming = False
+        self._overlay_open = False  # Steam's interface covers the screen
         self.missed_stream = False  # a stream that started without the plugin is still running
         self.find_unapplied: Callable[[], bool] = lambda: False  # see Events.watch_unapplied_stream
         self.find_appid: Callable[[], Optional[str]] = lambda: None  # see Events.stream_appid
@@ -63,11 +63,10 @@ class Controller:
         self._listeners: List[Callable[[Dict[str, Any]], None]] = []
         self._look_applied = False  # True while the color LUT atom is set by us
         self._scaled_from = None  # the display's size, while the stream's X screen is smaller because of us
-        self.freezer = Freezer(paths, self.log)
-        self._menu_open = False  # a Steam menu covers the screen
-        self._closed = False  # unloading: nothing is frozen any more
+        self._closed = False  # unloading: the wrapper does not go back in
         self._clock = clock
         self.steam_running = steam_running  # the wrapper only goes in while Steam is up (see maintain)
+        self.desktop: Callable[[], bool] = lambda: False  # Desktop Mode: nothing is done (see Events.desktop_mode)
         self.steam_wait: Callable[[], float] = lambda: 0.0  # seconds until Steam has been up long enough
         self._wrapped_before = False  # we have put the wrapper in place at least once in this run
         self._restores: Deque[float] = deque()  # when Steam put the original back after we had wrapped it
@@ -79,12 +78,15 @@ class Controller:
     # -- lifecycle -------------------------------------------------------
 
     def start(self) -> None:
+        self._apply_input_block()  # nothing is blocked yet, whatever a previous run left behind
         """Called when the plugin backend loads: make everything match the saved settings.
 
         The wrapper itself is not installed here. The plugin usually loads while Steam is still starting, and
         Steam repairs a modified streaming client at startup, so the first install waits until the files have
         been quiet for a while (the caller asks for that check once its event watching is running)."""
-        self.freezer.clean_up()
+        if self.desktop():
+            self._restore_client()
+            return
         self._clear_stale_look()
         if self.safe:
             self._restore_client()
@@ -128,7 +130,7 @@ class Controller:
             self.log.error("Could not remember safe mode: %s", exc)
         self.error = self.look_error = self.paper_white_error = None
         self.streaming = self.missed_stream = False
-        self._apply_freeze()
+        self._apply_input_block()
         self._clear_visualization()
         self._remove_look()
         self._restore_client()
@@ -157,7 +159,8 @@ class Controller:
             self._stop_locked()
 
     def _stop_locked(self) -> None:
-        self.release_freeze()
+        self._closed = True
+        self._apply_input_block()
         self._clear_visualization()
         self._remove_look()
         try:
@@ -171,7 +174,8 @@ class Controller:
             self._uninstall_locked()
 
     def _uninstall_locked(self) -> None:
-        self.release_freeze()
+        self._closed = True
+        self._apply_input_block()
         self._clear_visualization()
         self._remove_look()
         try:
@@ -189,6 +193,31 @@ class Controller:
             self.error = info_for("file_operation_failed", str(exc))
             self.log.error("Cleanup failed: %s", exc)
 
+    def set_overlay_open(self, open: bool) -> None:
+        with self._lock:
+            self._overlay_open = bool(open)
+            self._apply_input_block()
+
+    def _apply_input_block(self) -> None:
+        """Keeps the controller from the host while Steam's interface covers a stream. Only a stream on the second X
+        screen needs it: on the first one, the client stops sending by itself (see the injected library)."""
+        if not self.paths.input_block:
+            return
+        wanted = not self._closed and self.streaming and self._overlay_open and os.path.isfile(self.paths.stream_screen)
+        try:
+            if wanted:
+                with open(self.paths.input_block, "w", encoding="ascii") as handle:
+                    handle.write("%d\n" % os.getpid())
+            elif os.path.exists(self.paths.input_block):
+                os.remove(self.paths.input_block)
+        except OSError as exc:
+            self.log.error("Could not block the stream's input: %s", exc)
+
+    def set_overlay_hotkey(self, value: str) -> None:
+        with self._lock:
+            if not self.desktop():
+                self.settings.set_overlay_hotkey(value)
+
     def reset_settings(self) -> Dict[str, Any]:
         with self._lock:
             return self._reset_settings_locked()
@@ -197,7 +226,7 @@ class Controller:
         """The Reset All Settings button: every option back to its default.
 
         While a stream is running the options that only apply at the next connection stay as they are."""
-        if self.safe:
+        if self.safe or self.desktop():
             return self.status()
         keep = {name: self.settings.get(name) for name in options.FROZEN_WHILE_STREAMING} if self.streaming else {}
         self.settings.reset(keep)
@@ -206,7 +235,6 @@ class Controller:
             self._retry_wrapper()
             self.apply_hdr(self.settings.get("hdr_enabled"))
         self._apply_look_setting()
-        self._apply_freeze()
         return self.status()
 
     # -- changing an option ------------------------------------------------
@@ -218,7 +246,7 @@ class Controller:
     def _set_option_locked(self, name: str, value: Any) -> Dict[str, Any]:
         """Applies one change from the panel. Unknown options and options that are frozen during a stream
         are ignored; the reply shows the state as it is, so the panel can show that nothing changed."""
-        if self.safe or name not in options.SPEC or (self.streaming and name in options.FROZEN_WHILE_STREAMING):
+        if self.safe or self.desktop() or name not in options.SPEC or (self.streaming and name in options.FROZEN_WHILE_STREAMING):
             return self.status()
         self.settings.set(name, options.snap(name, value))
         if name == "hdr_enabled":
@@ -233,8 +261,6 @@ class Controller:
             self._apply_look_setting()  # contrast and gamma are centered on the paper white
         elif name == "upscale_enabled":
             self._write_upscale_flag()
-        elif name == "freeze_enabled":
-            self._apply_freeze()
         else:
             self._apply_look_setting()
         return self.status()
@@ -246,26 +272,6 @@ class Controller:
                 self.settings.set_profile(bool(enabled))
                 self._apply_look_setting()
             return self.status()
-
-    # -- freezing the stream behind a Steam menu ---------------------------
-
-    def set_menu_open(self, open: bool) -> None:
-        with self._lock:
-            self._menu_open = bool(open)
-            self._apply_freeze()
-
-    def release_freeze(self) -> None:
-        """Lets the stream go for good: the plugin is going away."""
-        with self._lock:
-            self._closed = True
-            self.freezer.release()
-
-    def _apply_freeze(self) -> None:
-        wanted = not self._closed and self.streaming and self._menu_open and bool(self.settings.get("freeze_enabled"))
-        if wanted:
-            self.freezer.freeze()
-        else:
-            self.freezer.release()
 
     # -- HDR toggle ------------------------------------------------------
 
@@ -382,8 +388,9 @@ class Controller:
 
     def panel_status(self) -> Dict[str, Any]:
         """The status for a panel that has just been opened."""
-        self.refresh_lsfg()
-        self.check_missed_stream()
+        if not self.desktop():
+            self.refresh_lsfg()
+            self.check_missed_stream()
         return self.status()
 
     def on_missed_stream_ended(self) -> None:
@@ -393,6 +400,12 @@ class Controller:
     def maintain(self) -> None:
         """Called when the files the wrapper relies on changed and stayed quiet: Steam may have restored its
         own client. Puts the wrapper back, unless Steam keeps undoing it."""
+        if self.desktop():
+            with self._lock:
+                self._restore_client()  # one left over from Game Mode
+                self._wrapped_before = False
+            self._changed()
+            return
         self.refresh_lsfg()
         with self._lock:
             if not self._closed:  # not after the plugin has put everything back
@@ -418,7 +431,8 @@ class Controller:
             self._on_steam_exited_locked()
 
     def _on_steam_exited_locked(self) -> None:
-        self.set_menu_open(False)
+        # A problem of this Steam session, such as a stream in Desktop Mode without gamescope, says nothing about the next.
+        self.look_error = self.paper_white_error = None
         try:
             if wrapper.restore(self.paths):
                 self.log.info("Steam ended; restored the original streaming client")
@@ -497,6 +511,7 @@ class Controller:
     def _on_streaming_changed_locked(self, streaming: bool) -> None:
         """Called when a stream starts or ends."""
         self.streaming = streaming
+        self._apply_input_block()
         if streaming:
             self.missed_stream = False  # a stream with the plugin has started, so the one without it is over
         self.log.info("Streaming %s", "started" if streaming else "ended")
@@ -512,7 +527,7 @@ class Controller:
             self._restore_render_size()
             self._remove_look()
             self._clear_visualization()
-        self._apply_freeze()
+            self.look_error = None  # it was about this stream; the next one tries again
         self._changed()
 
     def _started_paper_white(self) -> int:
@@ -700,7 +715,6 @@ class Controller:
             "hdr_active": hdr_active,
             "lsfg_enabled": bool(self.settings.get("lsfg_enabled")),
             "upscale_enabled": bool(self.settings.get("upscale_enabled")),
-            "freeze_enabled": bool(self.settings.get("freeze_enabled")),
             "lsfg_available": self._lsfg.reason == lsfg.READY,
             "lsfg_state": self._lsfg.reason,
             "saturation": self.settings.get("saturation"),
@@ -715,6 +729,8 @@ class Controller:
             # ...and whether a stream runs, with the plugin ("applied") or without it ("missed").
             "stream": "applied" if self.streaming else "missed" if self.missed_stream else "none",
             "demo": os.path.isfile(self.paths.demo),
+            "desktop": self.desktop(),
+            "overlay_hotkey": self.settings.overlay_hotkey,
             "error": self.error,
             "look_error": self.look_error,
             "paper_white_error": self.paper_white_error,

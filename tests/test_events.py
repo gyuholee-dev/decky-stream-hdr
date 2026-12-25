@@ -122,7 +122,9 @@ class UnappliedPidTests(unittest.TestCase):
             self.process(root, 10, b"/x/streaming_client.real\0", b"LD_PRELOAD=/d/sdl_hdr_shim.so\0")
             self.process(root, 11, b"/bin/sh\0/x/streaming_client\0", b"HOME=/h\0")
             self.assertIsNone(events.find_unapplied_pid(root))
-            self.process(root, 12, b"/x/streaming_client\0", b"HOME=/h\0")
+            self.process(root, 13, b"/x/streaming_client\0", b"HOME=/h\0")  # Desktop Mode: not ours
+            self.assertIsNone(events.find_unapplied_pid(root))
+            self.process(root, 12, b"/x/streaming_client\0", b"HOME=/h\0GAMESCOPE_WAYLAND_DISPLAY=gamescope-0\0")
             self.assertEqual(events.find_unapplied_pid(root), 12)
 
 

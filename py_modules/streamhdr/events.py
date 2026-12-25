@@ -110,6 +110,16 @@ class Inotify:
             self._fd = -1
 
 
+def outside_game_mode(pid: int, proc_root: str = "/proc") -> bool:
+    """True for a process that runs without gamescope (Desktop Mode): its streams are none of the plugin's business."""
+    try:
+        with open(os.path.join(proc_root, str(pid), "environ"), "rb") as handle:
+            environ = handle.read()
+    except OSError:
+        return False
+    return bool(environ) and b"\0GAMESCOPE_WAYLAND_DISPLAY=" not in b"\0" + environ
+
+
 def find_streaming_pid(proc_root: str = "/proc") -> Optional[int]:
     """The pid of the running streaming client, if there is one. Used once at start, not repeatedly."""
     try:
@@ -117,7 +127,7 @@ def find_streaming_pid(proc_root: str = "/proc") -> Optional[int]:
     except OSError:
         return None
     for entry in entries:
-        if entry.isdigit() and is_streaming_client(int(entry), proc_root):
+        if entry.isdigit() and is_streaming_client(int(entry), proc_root) and not outside_game_mode(int(entry), proc_root):
             return int(entry)
     return None
 
@@ -146,7 +156,7 @@ def find_unapplied_pid(proc_root: str = "/proc") -> Optional[int]:
                 environ = handle.read()
         except OSError:
             continue
-        if SHIM_MARK not in environ:
+        if SHIM_MARK not in environ and not outside_game_mode(int(entry), proc_root):
             return int(entry)
     return None
 
@@ -183,6 +193,13 @@ def find_steam_pids(proc_root: str = "/proc") -> List[int]:
     except OSError:
         return []
     return [int(entry) for entry in entries if entry.isdigit() and is_steam_client(int(entry), proc_root)]
+
+
+def desktop_mode(proc_root: str = "/proc") -> bool:
+    """True when Steam runs without gamescope (Desktop Mode, Big Picture included): the plugin does nothing then.
+    False while no Steam runs, so that nothing is held back in a Game Mode that is still starting."""
+    pids = find_steam_pids(proc_root)
+    return bool(pids) and all(outside_game_mode(pid, proc_root) for pid in pids)
 
 
 def parent_pid(pid: int, proc_root: str = "/proc") -> Optional[int]:

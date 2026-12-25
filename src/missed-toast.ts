@@ -10,7 +10,7 @@ export function watchMissedStream(): () => void {
   let told = false;
 
   const follow = (status: Status) => {
-    const missed = status.stream === "missed" && status.plugin !== "safe" && !status.demo;
+    const missed = status.stream === "missed" && status.plugin !== "safe" && !status.demo && !status.desktop;
     if (!missed) {
       told = false;
       return;

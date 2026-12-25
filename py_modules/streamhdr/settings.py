@@ -10,6 +10,8 @@ from .options import DEFAULTS, is_valid
 
 # The options a game can have values of its own for: the color adjustment.
 GAME_OPTIONS = ("paper_white", "contrast", "gamma", "saturation")
+# Steam's Controller Overlay buttons; the chosen one is kept here too, and no reset takes it away.
+OVERLAY_HOTKEYS = ("auto", "start", "back", "guide", "y", "none")
 
 
 class Settings:
@@ -21,6 +23,7 @@ class Settings:
         self._values: Dict[str, Any] = dict(DEFAULTS)
         self._games: Dict[str, Dict[str, Any]] = {}
         self.game: Optional[str] = None  # the app id of the streamed game
+        self.overlay_hotkey = ""  # "": none chosen yet
         self._load()
 
     def _load(self) -> None:
@@ -35,6 +38,8 @@ class Settings:
             value = stored.get(key, default)
             if is_valid(key, value):  # a value of the wrong type is ignored
                 self._values[key] = value
+        if stored.get("overlay_hotkey") in OVERLAY_HOTKEYS:
+            self.overlay_hotkey = stored["overlay_hotkey"]
         games = stored.get("games")
         for appid, values in (games.items() if isinstance(games, dict) else ()):
             if isinstance(values, dict):
@@ -74,6 +79,11 @@ class Settings:
         (self._values if own is None else own)[key] = value
         self._save()
 
+    def set_overlay_hotkey(self, value: str) -> None:
+        if value in OVERLAY_HOTKEYS:
+            self.overlay_hotkey = value
+            self._save()
+
     def reset(self, keep: Optional[Dict[str, Any]] = None) -> None:
         """Back to the defaults, except for the values in `keep`. With a game's profile in use, only that
         profile is reset; otherwise only the global values are, and the profiles stay."""
@@ -88,5 +98,5 @@ class Settings:
         os.makedirs(os.path.dirname(self._path), exist_ok=True)
         tmp = "%s.%d.%d.tmp" % (self._path, os.getpid(), threading.get_ident())
         with open(tmp, "w", encoding="utf-8") as handle:
-            json.dump(dict(self._values, games=self._games), handle, indent=2)
+            json.dump(dict(self._values, games=self._games, overlay_hotkey=self.overlay_hotkey), handle, indent=2)
         os.replace(tmp, self._path)
