@@ -4,12 +4,12 @@
 
 ## 開發環境
 
-需要 Node.js、yarn（1.x）與 Python 3。建置注入函式庫需要 Linux 上的 `make` 與 `gcc`。
+開發本專案需要 Node.js、yarn（1.x）與 Python 3。建置注入函式庫時還需要 Linux 上的 `make` 與 `gcc`。
 
 ## 測試環境
 
 - 用戶端裝置：Lenovo Legion Go 2 OLED
-- 用戶端系統：SteamOS 3.10.1、CachyOS（截至 2026 年 12 月 8 日：gamescope 3.17.0、核心 7.3.7、mesa 26.3.1），皆以遊戲模式執行
+- 用戶端系統：SteamOS 3.10.1、CachyOS（截至 2026 年 12 月 8 日：gamescope 3.17.0、核心 7.3.7、mesa 26.3.1），兩個系統皆在遊戲模式下測試
 - 主機：AMD Ryzen 9 9950X3D、NVIDIA RTX 5090、Windows 11 Pro 26H2、GeForce Game Ready Driver 621.47
 - 外接螢幕：LG 45GX950A（USB-C）、Samsung G80SD（HDMI 2.1）
 - 網路：2.5GbE 有線連線、5GHz Wi-Fi 連線、關閉 MLO 的 6GHz Wi-Fi 連線
@@ -17,60 +17,65 @@
 
 ## 設計原則
 
-- **只修改一個系統檔案：`streaming_client`。** 原始檔案一律以 `streaming_client.real` 保存在同一資料夾，移除外掛程式或 Steam 結束時還原。
-- **配合 Steam 的檔案檢查決定安裝與還原的時機。** Steam 每次啟動都會檢查 `streaming_client` 的大小，若不相符，會視為更新加以修復並自行重新啟動。如果外掛程式此時立刻重新套上包裝指令稿，Steam 會一再重複同樣的流程（包裝指令稿還原迴圈），遊戲模式可能無法開機。因此 Steam 結束時先還原原始檔案，Steam 啟動一段時間後才安裝包裝指令稿。
-- **以事件取代輪詢。** 用 `inotify` 偵測檔案變更，用 `pidfd` 偵測行程結束，不做定時檢查。只有在 Steam 未執行時，才以逐漸拉長的間隔重新檢查。
-- **所有功能僅用於串流。** 包裝指令稿只影響 `streaming_client`，色彩調整在串流開始時套用、結束時移除。不影響本機遊戲。
-- **選項定義集中於一處。** 範圍、級距、預設值以及串流中是否鎖定都放在 `py_modules/streamhdr/options.json`，由前端、後端與瀏覽器模擬頁面共同讀取。
+- **外掛程式修改的系統檔案只有 `streaming_client` 一個。** 外掛程式一律將原始的 `streaming_client` 以 `streaming_client.real` 的名稱保存在同一資料夾。當使用者移除外掛程式或 Steam 結束時，外掛程式將原始檔案還原為原本的名稱。
+- **外掛程式考量 Steam 的檔案檢查，決定放在 `streaming_client` 位置的 shell 指令稿（包裝指令稿）的安裝時機，以及原始 `streaming_client` 的還原時機。** Steam 每次啟動都會檢查 `streaming_client` 的大小。如果該檔案的大小與 Steam 記錄的原始檔案大小不同，Steam 會執行更新，將 `streaming_client` 還原為原始檔案後自行重新啟動。如果外掛程式此時立刻重新安裝包裝指令稿，Steam 會一再重複同樣的流程（包裝指令稿還原迴圈），遊戲模式可能無法開機。因此，外掛程式在 Steam 結束時先還原原始的 `streaming_client`，並在 Steam 啟動一段時間後才安裝包裝指令稿。
+- **後端以事件驅動方式運作，而不是輪詢。** 後端用 `inotify` 偵測檔案變更，用 `pidfd` 偵測行程結束，不使用計時器輪詢。只有在 Steam 未執行時，後端才以指數退避（exponential backoff）的方式重新確認 Steam 是否在執行。
+- **外掛程式的所有功能僅用於串流。** 包裝指令稿只參與 `streaming_client` 的執行。外掛程式在串流開始時套用色彩調整，在串流結束時移除。因此外掛程式的功能不影響本機遊戲。
+- **外掛程式只在遊戲模式下運作。** 在 Steam 不經由 gamescope 執行的桌面模式（包括 Big Picture）中，外掛程式不安裝包裝指令稿，若包裝指令稿仍存在，則還原原始的 `streaming_client`。在此模式下，外掛程式不進行色彩調整、LSFG-VK 設定變更、安全模式按鍵偵測、選項變更與彈出通知顯示，面板上只顯示提示文字。如果 Steam 行程的環境中沒有 `GAMESCOPE_WAYLAND_DISPLAY`，後端判定為桌面模式。
+- **外掛程式將選項定義集中於一處。** 外掛程式選項的範圍、級距、預設值以及串流中是否鎖定只寫在 `py_modules/streamhdr/options.json`，由前端、後端與瀏覽器模擬頁面共同讀取該檔案。
 
 ## 運作方式
 
-1. **安裝包裝指令稿：** 將 `streaming_client` 保存為 `streaming_client.real`，並以原名放置 shell 指令稿（包裝指令稿）。只要有 `sdl_hdr_shim.so`，包裝指令稿就會設定 `LD_PRELOAD`。若沒有 HDR Streaming 旗標（`enabled`），則設定 `STREAMHDR_NO_HDR`，讓 HDR 行為不生效。在 `stream_event` 檔案寫入 `start <pid> <appid>`（僅有 `--appid` 引數時包含 `appid`）後，`exec` 原始程式。無論設定如何都會安裝包裝指令稿，是否啟用由旗標檔案決定。
-2. **要求 HDR：** Linux 版 Steam 在 X11 上向 SDL 查詢螢幕是否支援 HDR 時，得到的回答總是「否」，因此向主機要求 SDR。注入函式庫（`backend/src/sdl_hdr_shim.c`）對 `SDL.display.HDR_enabled` 查詢回傳 `true`，讓 Steam 要求 HDR。串流中設定變更時，用戶端會查詢視窗的 `SDL.window.HDR_enabled`，此處同樣回傳 `true`，避免算繪器退回 SDR。
-3. **Content Brightness：** X11 上的 SDL 算繪器以 80 nits 作為 SDR 白色，因此串流畫面偏暗。注入函式庫在建立算繪器前，將視窗屬性 `SDL.window.SDR_white_level` 設為 `Content Brightness ÷ 80`。此值在建立串流的第一個算繪器時決定，之後的算繪器沿用。串流中的變更不套用到算繪器，而是以增益（`目前值 ÷ 串流開始時的值`）套用到色彩調整的 LUT。因為在外接螢幕等情況下，算繪器的色彩縮放（`SDL_SetRenderColorScale`）不會反映到畫面上。
-4. **解析度調整（FSR Upscaling）：** 用戶端自行將串流畫面放大或縮小到螢幕尺寸繪製，因此 gamescope 的縮放器（FSR、快速存取選單的縮放模式與縮放濾鏡）不會發揮作用。開啟 HDR Streaming 與 FSR Upscaling 時，外掛程式依下列方式讓 gamescope 像處理本機遊戲一樣進行縮放。
-    - **在遊戲用的 X 畫面上執行：** 串流視窗原本與 Steam UI 位於同一個 X 畫面（`:0`），改變該畫面的尺寸會影響快速存取選單而造成裁切。因此外掛程式寫入 `upscale` 旗標檔案，包裝指令稿在執行遊戲的第二個 X 畫面（`:1`）啟動用戶端，並以 `stream_screen` 檔案告知。Steam 容器內沒有 `:1` 的通訊端檔案，因此透過抽象通訊端（`/proc/net/unix`）確認。非遊戲模式或沒有 `:1` 時，在 `:0` 執行且不變更解析度。
-    - **指定解析度：** 當 Steam 的解析度限制（`localconfig.vdf` 中的 `ClientConfig`，欄位 2 與 3）與螢幕解析度不同時，串流開始時以 `GAMESCOPE_XWAYLAND_MODE_CONTROL` 屬性將 `:1` 設為該尺寸，串流結束時還原。要套用大於螢幕的尺寸，屬性的最後一個值必須是 `1`；若為 `0`，gamescope 會裁成螢幕尺寸。
-    - **縮放模式：** 小於螢幕的解析度限制依縮放模式放大。將大於螢幕的 16:9 串流縮小到 16:10 畫面時，自動、置中、符合得到的畫面相同，上下皆有黑邊。
-5. **控制器內嵌介面：** 在遊戲模式中，Steam 隱藏此設定，並以 `--controller-overlay-hotkey none` 啟動串流用戶端。在 Legion Go 2 上，因虛擬鍵盤之故預設值為 ESC，無法開啟串流選單。外掛程式透過 `SteamClient.RemotePlay` 讀寫遠端暢玩用戶端設定（protocol buffer 的欄位 16），將值儲存到 Steam。快速存取面板沒有 `SteamClient.RemotePlay`，因此從開啟面板的主頁面（`window.opener`）取得。包裝指令稿（v5）以 `--settingsdata` 中的儲存值取代 `--controller-overlay-hotkey none`；若為自動或沒有值，則保留 Steam 給的引數。用戶端只在啟動時讀取一次，因此串流中無法變更。
-6. **畫格生成：** 支援 LSFG-VK 2（Decky LSFG-VK 0.15，DLL 為 `lsfg-vk.dll`）與 LSFG-VK 1（0.12，`Lossless.dll`），依設定檔案（`~/.config/lsfg-vk/conf.toml`）的 `version` 區分。兩者都需要 Lossless Scaling 的 `lsfg-vk` 分支。判定與設定檔處理位於 `py_modules/streamhdr/lsfg.py`。
-    - **專用設定檔：** LSFG-VK 2 依本裝置安裝的遊戲建立設定檔清單，因此只安裝在主機上的遊戲沒有設定檔。外掛程式會加入 `StreamHDR` 設定檔（`multiplier = 2`、`flow_scale = 0.8`），用於所有串流。LSFG-VK 的清單顯示 `active_in` 中有一個數字 ID 的設定檔，因此填入不屬於本裝置遊戲的 non-Steam 範圍 ID（`4058817317`）。既有設定檔的設定不會被覆寫，僅在缺少時填入 `active_in`，檔案其餘部分不更動。移除外掛程式時只刪除此設定檔。LSFG-VK 1 使用 LSFG-VK 中選定的 `current_profile`。
-    - **可用性判定：** LSFG-VK 遇到無法使用的 DLL 時會結束程式，而串流用戶端以這種方式結束時整個系統會當機。因此只有在所有條件都確認時才開啟；只要有一項不符，無論開關狀態如何都會關閉，並在面板上顯示原因。
+1. **安裝包裝指令稿：** 外掛程式將原始的 `streaming_client` 保存為 `streaming_client.real`，並在原位置放置名為 `streaming_client` 的 shell 指令稿（包裝指令稿）。若不是遊戲模式（沒有 `GAMESCOPE_WAYLAND_DISPLAY`），包裝指令稿不做任何處理，直接 `exec` 原始程式。在遊戲模式下，若存在注入函式庫（`sdl_hdr_shim.so`），包裝指令稿一律將該函式庫指定到 `LD_PRELOAD`。若沒有 HDR Streaming 旗標（`enabled`），包裝指令稿設定 `STREAMHDR_NO_HDR`，使注入函式庫不執行 HDR 行為。接著包裝指令稿在 `stream_event` 檔案寫入 `start <pid> <appid>`（僅有 `--appid` 引數時包含 `appid`），並 `exec` 原始程式。無論選項設定如何，外掛程式都會安裝包裝指令稿；包裝指令稿每次執行時依旗標檔案決定是否開啟 HDR、解析度調整與畫格生成。
+2. **要求 HDR：** Linux 版 Steam 向 X11 上的 SDL 查詢螢幕是否為 HDR，但一律得到 `false`，因此向主機要求 SDR。所以注入函式庫（`backend/src/sdl_hdr_shim.c`）對 `SDL.display.HDR_enabled` 查詢回傳 `true`，使 Steam 向主機要求 HDR。當使用者在串流中變更效能重疊資訊等串流設定時，串流用戶端會查詢視窗的 `SDL.window.HDR_enabled`。注入函式庫對此查詢也回傳 `true`，避免算繪器切換為 SDR。
+3. **Content Brightness：** X11 上的 SDL 算繪器以 80 nits 作為 SDR 白色基準，因此串流畫面偏暗。注入函式庫在串流用戶端建立算繪器之前，將視窗屬性 `SDL.window.SDR_white_level` 設為 `Content Brightness ÷ 80`。此屬性的值在建立串流的第一個算繪器時決定，之後建立的算繪器也使用相同的值。因此當使用者在串流中變更 Content Brightness 時，後端不更動算繪器，而是將增益（`目前值 ÷ 串流開始時的值`）乘到色彩調整 LUT 上來反映變更。算繪器的色彩增益（`SDL_SetRenderColorScale`）在外接螢幕等情況下不會反映到畫面上，因此不使用。後端將串流開始時的 Content Brightness 與串流用戶端的 PID 一起儲存到 `stream_white` 檔案。如此即使使用者在串流中重新啟動 Decky，後端仍以相同的基準計算增益。
+4. **解析度調整（FSR Upscaling）：** 串流用戶端自行將串流畫面放大或縮小到螢幕尺寸進行算繪，因此 gamescope 的縮放器（FSR、快速存取選單的縮放模式與縮放濾鏡）不會套用到串流畫面。當使用者開啟 HDR Streaming 與 FSR Upscaling 時，外掛程式依下列方式讓 gamescope 像處理本機遊戲一樣放大或縮小串流畫面。
+    - **在遊戲用的 X 畫面上執行：** 串流視窗原本顯示在與 Steam UI 相同的 X 畫面（`:0`）上。若外掛程式變更該畫面的尺寸，快速存取選單也會受影響而被裁切。因此外掛程式建立 `upscale` 旗標檔案。當此旗標存在時，包裝指令稿在執行遊戲的第二個 X 畫面（`:1`）執行串流用戶端，並寫入 `stream_screen` 檔案告知外掛程式。Steam 容器內沒有 `:1` 的通訊端檔案，因此包裝指令稿在抽象通訊端清單（`/proc/net/unix`）中確認 `:1` 是否存在。若 `:1` 不存在，包裝指令稿在 `:0` 執行串流用戶端，外掛程式也不變更解析度。
+    - **指定解析度：** 當 Steam 的解析度限制（`localconfig.vdf` 中的 `ClientConfig`，欄位 2 與 3）與螢幕解析度不同時，後端在串流開始時以 `GAMESCOPE_XWAYLAND_MODE_CONTROL` 屬性將 `:1` 的解析度指定為限制值。串流結束時，後端將 `:1` 的解析度還原為結束當時的畫面尺寸。因此即使使用者在串流中連接或中斷螢幕，`:1` 也會還原為符合目前畫面的解析度。後端將 `GAMESCOPE_XWAYLAND_MODE_CONTROL` 屬性的最後一個值指定為 `1`，因為該值為 `0` 時 gamescope 會將解析度限縮到螢幕尺寸，大於螢幕的解析度不會生效。
+    - **縮放模式：** 當 Steam 的解析度限制小於螢幕解析度時，gamescope 依快速存取選單中選擇的縮放模式放大串流畫面。當 gamescope 將大於螢幕的 16:9 串流縮小以符合 16:10 畫面時，自動、置中、符合三種模式得到的畫面相同，上下皆有黑邊。
+5. **Steam 畫面覆蓋期間的輸入阻擋：** 使用者在串流中開啟 Steam 選單或快速存取選單，是為了操作 Steam 畫面。然而，當串流用戶端在遊戲用的 X 畫面（`:1`）上執行時，即使 `:0` 上開啟了 Steam 選單，串流用戶端仍會持續向主機傳送控制器輸入。結果，使用者操作選單的輸入也會傳到主機上的遊戲或程式，主機上會執行使用者並未打算進行的動作。本機遊戲的輸入由 Steam 在虛擬控制器階段阻擋，但串流用戶端直接讀取控制器，因此 Steam 的阻擋對它不起作用。所以外掛程式在 Steam 畫面覆蓋串流畫面期間阻擋串流用戶端的輸入。
+    - **偵測：** 前端（`overlay-input.ts`）每 0.1 秒讀取一次 Steam 的畫面狀態（`CompositionStateStore.m_eLatestCompositionState`）。當此值不是 0（無覆蓋）、1（通知）或 4（螢幕鍵盤）時，前端告知後端 Steam 畫面已覆蓋串流畫面。此時若有正在 `:1` 上執行的串流，後端將自身的 PID 寫入 `input_block` 檔案。注入函式庫只在該檔案所記錄的 PID 對應的行程存活期間阻擋輸入。
+    - **內建控制器：** 串流用戶端以 `SDL_hid_read_timeout` 讀取內建控制器的狀態報告（Steam Deck 格式）。注入函式庫將此報告中的按鍵、觸控板、角速度、扳機、搖桿與觸控板壓力的值遮罩為 0 後傳給串流用戶端。因此使用者開啟 Steam 選單時正在按住的輸入在主機上也會被放開。阻擋輸入期間，注入函式庫不將其他格式的報告傳給串流用戶端。
+    - **SDL 事件：** 串流用戶端透過 `SDL_PollEvent` 與 `SDL_AddEventWatch` 的回呼接收 SDL 事件，因此注入函式庫對兩條路徑的事件都進行篩選。外接控制器的輸入經由監看回呼傳入。阻擋輸入期間，注入函式庫丟棄按下與移動事件，將搖桿與扳機事件的值改為 0，按鍵與鍵盤的放開事件則照常傳遞。不過，若使用者按住外接控制器的按鍵開啟選單，注入函式庫不會代替使用者產生該按鍵的放開事件。
+6. **控制器內嵌介面：** 在遊戲模式中，Steam 不在畫面上顯示控制器內嵌介面快速鍵設定，並以 `--controller-overlay-hotkey none` 執行串流用戶端。在 Legion Go 2 上，因虛擬鍵盤之故，內嵌介面快速鍵的預設值為 ESC，使用者無法開啟串流選單。外掛程式透過 `SteamClient.RemotePlay` 讀寫遠端暢玩用戶端設定（protocol buffer 的欄位 16），將使用者選擇的快速鍵儲存到 Steam。快速存取面板沒有 `SteamClient.RemotePlay`，因此外掛程式從開啟面板的主頁面（`window.opener`）取得此物件。包裝指令稿（v5）以 Steam 透過 `--settingsdata` 引數傳來的已儲存快速鍵取代 `--controller-overlay-hotkey none` 引數後執行原始程式。若已儲存的快速鍵為自動或不存在，包裝指令稿不變更 Steam 給的引數。串流用戶端只在啟動時讀取一次快速鍵，因此使用者無法在串流中變更快速鍵。外掛程式也將使用者選擇的快速鍵儲存到 `settings.json`。外掛程式啟動時若 Steam 的值與儲存的值不同，外掛程式將儲存的值重新套用到 Steam。之後當 Steam 的值變更時，外掛程式儲存新的值（`overlay-keep.ts`）。
+7. **畫格生成：** 外掛程式的畫格生成支援 LSFG-VK 2（Decky LSFG-VK 0.15，DLL 為 `lsfg-vk.dll`）與 LSFG-VK 1（0.12，`Lossless.dll`），依設定檔案（`~/.config/lsfg-vk/conf.toml`）的 `version` 區分兩個版本。兩個版本都需要 Lossless Scaling 的 `lsfg-vk` 分支才能運作。判定畫格生成是否可用並處理設定檔的程式碼位於 `py_modules/streamhdr/lsfg.py`。
+    - **專用設定檔：** LSFG-VK 2 以本裝置安裝的遊戲為基準建立設定檔清單，因此只安裝在主機上的遊戲沒有設定檔。所以外掛程式加入 `StreamHDR` 設定檔（`multiplier = 2`、`flow_scale = 0.8`），並在所有串流中使用此設定檔。LSFG-VK 在清單中顯示 `active_in` 裡有一個數字 ID 的設定檔，因此外掛程式在 `active_in` 中填入一個與本裝置遊戲不重複的 non-Steam 範圍 ID（`4058817317`）。若 `StreamHDR` 設定檔已經存在，外掛程式不覆寫其設定值，僅在缺少 `active_in` 時填入。外掛程式不修改設定檔案的其餘部分。另外，為了保留使用者調整過的值，外掛程式在更新或移除外掛程式時也不刪除此設定檔。使用 LSFG-VK 1 時，外掛程式不建立設定檔，而是使用 LSFG-VK 中選定的 `current_profile`。
+    - **可用性判定：** LSFG-VK 載入到無法運作的 DLL 時會終止程式，而串流用戶端以這種方式終止時整個系統會當機。因此外掛程式只在下表中的條件一項都不符合時才開啟畫格生成。只要符合任一條件，無論 Frame Generation 開關處於何種狀態，外掛程式都會關閉畫格生成，並在面板上顯示該條件的提示文字。
 
-        | 原因 | 條件 |
+        | 代碼 | 條件 |
         |---|---|
         | `lsfg_missing` | 缺少 LSFG-VK 的 Vulkan 層資訊清單或函式庫 |
-        | `config_missing` | 沒有設定檔案或 `version`（LSFG-VK 1 也包含沒有 `current_profile`） |
-        | `engine_mismatch` | 設定的版本與已安裝的 LSFG-VK 不同 |
-        | `ls_missing` | 未安裝 Lossless Scaling |
+        | `config_missing` | 沒有設定檔案或 `version`（LSFG-VK 1 也包含沒有 `current_profile` 的情況） |
+        | `engine_mismatch` | LSFG-VK 設定檔案的 `version` 與已安裝的 LSFG-VK 版本不同 |
+        | `ls_missing` | 沒有 Lossless Scaling |
         | `ls_updating` | `appmanifest` 中的 `StateFlags` 不是 `4`（安裝完成） |
         | `ls_branch` | `BetaKey` 不是 `lsfg-vk` |
-        | `dll_missing` | 缺少 DLL 檔案（設定中的 `dll` 路徑，否則為 Lossless Scaling 資料夾） |
+        | `dll_missing` | 沒有 DLL 檔案（設定中的 `dll` 路徑，未指定路徑時為 Lossless Scaling 資料夾） |
         | `probe_failed` | 僅限 LSFG-VK 1。以 `vulkaninfo` 檢查時著色器擷取失敗 |
-        | `steam_restart` | 執行中的 Steam 的執行環境中沒有 LSFG-VK 層。Steam 只提供啟動時已安裝的 Vulkan 層，因此之後安裝的 LSFG-VK 需重新啟動 Steam 才會套用到串流 |
+        | `steam_restart` | 執行中的 Steam 的執行階段環境中沒有 LSFG-VK 層。Steam 只提供啟動時已安裝的 Vulkan 層，因此若使用者在此之後安裝了 LSFG-VK，需重新啟動 Steam 才會套用到串流 |
 
-        在外掛程式載入、開啟面板、變更 Frame Generation、監看的檔案變更，以及串流用戶端啟動時重新判定。串流中不判定。
-    - **旗標與再次確認：** 可以開啟時，在 `lsfg` 旗標第一行寫入版本（`v1` 或 `v2`），後續各行寫入已檢查的函式庫與 DLL 的 `路徑|大小|修改時間`。包裝指令稿在串流開始前再次比對這些值，任何一項不同就以不含畫格生成的方式啟動。包裝指令稿在 Steam 的執行環境內執行，因此也會檢查其中的層清單（`/usr/lib/pressure-vessel/overrides/share/vulkan/implicit_layer.d`）。後端透過 `steamrt64/steam` 行程的 `/proc/<pid>/root` 讀取同一清單，無法讀取時不會因此條件關閉。
-    - **套用：** 包裝指令稿為 LSFG-VK 2 設定 `LSFGVK_PROFILE=StreamHDR`，為 LSFG-VK 1 設定 `LSFG_PROCESS=<current_profile>`，並設定 `STREAMHDR_LSFG=1`。不啟用畫格生成的串流則設定 `DISABLE_LSFGVK=1`，因為 LSFG-VK 2 是作用於所有 Vulkan 程式的層。
-    - **串流中變更設定：** LSFG-VK 只有在應用程式重建 swapchain 時才讀取新值，而串流用戶端不會重建。有 `STREAMHDR_LSFG` 時，注入函式庫監看設定檔案（`LSFGVK_CONFIG`、`LSFG_CONFIG` 或預設路徑）的變更，並短暫切換垂直同步以促使重建。
-7. **記錄色域：** 注入函式庫將用戶端建立的影像（YCbCr）紋理的色域與傳遞函數寫入 `host_gamut` 檔案。
-8. **安裝時機：** 僅在 Steam 執行中安裝包裝指令稿。若原始檔案處於乾淨狀態（外掛程式載入時即為原始檔案，或 Steam 結束時已還原），則在 Steam 啟動 15 秒後安裝。若 Steam 可能在包裝指令稿仍存在時啟動（例如強制斷電後），考量 Steam 修復檔案並重新啟動所需時間，等待 30 秒。期間在面板變更設定只會儲存設定，不會立即安裝。包裝指令稿與注入函式庫已安裝，且沒有錯誤、未處於安全模式時，視為「已就緒」。
-9. **Steam 結束時還原：** 以 `pidfd` 監看 `steamrt64/steam` 行程，Steam 最上層用戶端結束後立即還原原始檔案。由仍在執行的 Steam 用戶端啟動的子行程（例如結束遊戲時終止的行程）其父行程仍存在，因此不視為 Steam 結束。此時若還原，會在 Steam 仍執行時拿掉包裝指令稿，外掛程式在重新安裝所需的 15 秒內未就緒，期間開始的串流不會套用外掛程式。每當行程結束，都會將其父行程與命令列開頭記入記錄檔。
-10. **偵測串流：** 透過包裝指令稿寫入的 `stream_event` 得知串流開始，行程結束由 `pidfd` 通知。開始與結束以 `status` 事件傳到面板，用於提示方塊與選項鎖定。在包裝指令稿安裝前開始的串流，透過 `inotify` 監看 `streaming_client` 檔案被開啟來發現，並於 1 秒後檢查執行中用戶端的函式庫清單是否有注入函式庫。若沒有，將 `status` 的 `stream` 設為「未套用」（`missed`），其結束同樣由 `pidfd` 通知。
-11. **色彩調整：** 依 Contrast、Gamma、Saturation 與 Content Brightness 的變化量（增益）產生 17×17×17 的 3D LUT（`.cube`），以 `xprop` 設定到 gamescope 的 `GAMESCOPE_COLOR_LOOK_PQ` 屬性。每種設定組合寫入一個 `look_pq_s###_c###_g###_p###.cube` 檔案並清除其他檔案；三個值皆為預設且增益為 1 時移除該屬性。需要 `xprop`（SteamOS 預設包含），缺少時無法套用色彩調整與串流中的 Content Brightness 變更，並顯示錯誤方塊。HDR 串流本身與串流開始時的 Content Brightness 不使用 `xprop`。
-12. **分析工具：** HDR 調整可視化透過 gamescope 的 `GAMESCOPE_DEBUG_HDR_HEATMAP`、`GAMESCOPE_RESHADE_EFFECT`（`lilium__hdr_analysis.fx`）屬性開關，串流開始時套用、結束時移除。串流資訊讀取自用戶端記錄檔（`/tmp/streaming_client.log`）、Steam 的 `console-linux.txt` 與 `host_gamut` 檔案。
-13. **防止反覆還原：** 若 Steam 在 10 分鐘內 3 次還原原始檔案，則停止重新安裝並顯示錯誤方塊。切換 HDR Streaming 或重新載入外掛程式後會再次嘗試。
-14. **安全模式：** 從外掛程式載入或 Steam 結束到安裝包裝指令稿之前（最長 5 分鐘），監看具有音量＋鍵的輸入裝置（`/dev/input/event*`）。按住 3 秒以上時建立 `safe_mode` 檔案，還原原始檔案並停止事件監看。為了在其他程式獨占裝置時也能察覺，監看期間每秒檢查一次按鍵狀態。解除後刪除該檔案，照常開始等待安裝。
-15. **彈出通知：** 外掛程式有三種彈出通知。安全模式與就緒通知在 Steam 畫面出現後顯示（Steam 服務就緒訊號 `App.WaitForServicesInitialized` 之後 5 秒，沒有訊號則 20 秒後）。此等待只在外掛程式載入時啟動一次。
-    - **安全模式：** 以安全模式啟動時顯示一次。
-    - **未套用：** 偵測到在包裝指令稿安裝前開始的串流時立即顯示。不等待畫面，面板關閉時也顯示。安全模式下不顯示。
-    - **就緒：** Steam 啟動後外掛程式首次就緒時顯示一次。在 Steam 視窗上留有標記，因此重新載入外掛程式不會重複，重新啟動 Steam 後會再次顯示。串流中不顯示，串流結束 2 秒後顯示。若就緒前開始的串流在就緒前結束，則一就緒即顯示。顯示前再次查詢狀態，若正在串流或未就緒則不顯示，下次狀態變更時重新判定。
-16. **個別遊戲設定檔：** Content Brightness、Contrast、Gamma、Saturation 可依遊戲分別儲存。其他選項一律使用 Global 值。
-    - **辨識遊戲：** 使用包裝指令稿寫入 `stream_event` 的 `--appid`，因為行程的命令列在 `exec` 剛完成時可能尚不存在。外掛程式載入前就在執行的串流從 `/proc/<pid>/cmdline` 讀取。無法辨識遊戲時不顯示設定檔選單。遊戲名稱從 Steam 收藏庫（`appStore`）讀取。
-    - **儲存：** 在 `settings.json` 的 `games` 中依 appid 儲存四個值。開啟開關時複製目前的 Global 值建立，關閉時刪除。開關僅在串流中顯示，安全模式下不運作。
-    - **套用：** 串流開始時若該遊戲有設定檔，則讀寫其中的值，結束後恢復使用 Global 值。`paper_white` 檔案一律寫入 Global 值。注入函式庫在建立算繪器時讀取它，因此遊戲的 Content Brightness 以 LUT 增益（`遊戲值 ÷ 串流開始時的 Global 值`）套用。
-    - **重設：** 使用設定檔時，Reset All Settings 只將該遊戲的設定檔還原為預設值。其他情況只重設 Global 設定，保留遊戲設定檔。
-    - **滑桿：** Steam 的滑桿不會再次回報上次回報過的值。當值以開關或重設等滑桿以外的方式變更時，輸入會被忽略，因此重新建立滑桿（`option-fields.tsx`）。
+        後端在外掛程式載入時、使用者開啟面板或變更 Frame Generation 時、監看的檔案變更時、串流用戶端執行時重新判定畫格生成是否可用。後端在串流中不進行判定。
+    - **旗標與再次確認：** 當畫格生成可以開啟時，後端寫入 `lsfg` 旗標檔案。第一行寫入 LSFG-VK 版本（`v1` 或 `v2`），後續各行寫入已確認的函式庫與 DLL 的 `路徑|大小|修改時間`。包裝指令稿在開始串流之前將這些資訊與實際檔案再次核對，任何一項不同時，以不含畫格生成的方式啟動串流用戶端。包裝指令稿在 Steam 的執行階段環境內執行，因此也會確認該環境中的層清單（`/usr/lib/pressure-vessel/overrides/share/vulkan/implicit_layer.d`）。後端透過 `steamrt64/steam` 行程的 `/proc/<pid>/root` 讀取同一清單。當後端無法讀取該清單時，不會以清單條件為由關閉畫格生成。
+    - **套用：** 在開啟畫格生成的串流中，包裝指令稿指定環境變數。使用 LSFG-VK 2 時指定 `LSFGVK_PROFILE=StreamHDR`，使用 LSFG-VK 1 時指定 `LSFG_PROCESS=<current_profile>`，兩種情況都設定 `STREAMHDR_LSFG=1`。在不開啟畫格生成的串流中，包裝指令稿指定 `DISABLE_LSFGVK=1`，因為 LSFG-VK 2 是作用於所有 Vulkan 程式的層。
+    - **串流中變更設定：** LSFG-VK 只有在自身設定檔案變更後應用程式重建 swapchain 時才讀取新值，但串流用戶端不會重建 swapchain。因此當設定了 `STREAMHDR_LSFG` 時，注入函式庫監看 LSFG-VK 設定檔案（`LSFGVK_CONFIG`、`LSFG_CONFIG` 或預設路徑）的變更，並短暫切換 VSync，促使串流用戶端重建 swapchain。
+8. **記錄色域：** 注入函式庫將串流用戶端建立的影像（YCbCr）紋理的色域與傳遞函數記錄到 `host_gamut` 檔案。
+9. **安裝時機：** 外掛程式只在 Steam 執行時安裝包裝指令稿。當可以確定 `streaming_client` 處於原始狀態時（外掛程式載入時即為原始檔案，或 Steam 結束時外掛程式已將其還原），外掛程式在 Steam 啟動 15 秒後安裝包裝指令稿。像強制斷電那樣 Steam 可能在包裝指令稿仍存在的情況下啟動時，外掛程式考量 Steam 還原 `streaming_client` 並重新啟動所需的時間，等待 30 秒。即使使用者在這段等待時間內從面板變更選項，外掛程式也不立即安裝包裝指令稿，只儲存設定。當包裝指令稿與注入函式庫已安裝，且沒有錯誤、未處於安全模式時，外掛程式判定為「已就緒」。
+10. **Steam 結束時還原：** 後端以 `pidfd` 監看 `steamrt64/steam` 行程，在 Steam 的最上層用戶端結束時立即還原原始的 `streaming_client`。像結束遊戲時一併終止的行程那樣，由執行中的 Steam 用戶端啟動的子行程，其父行程仍然存在，因此後端不將其結束視為 Steam 結束。因為若後端看到子行程結束就還原原始檔案，會在 Steam 仍執行時拿掉包裝指令稿。這種情況下，外掛程式在重新安裝包裝指令稿之前的 15 秒內未就緒，期間開始的串流不會套用外掛程式的功能。每當被監看的行程結束，後端都將該行程的父行程與命令列開頭記入記錄檔。
+11. **偵測串流：** 後端讀取包裝指令稿寫入 `stream_event` 檔案的內容得知串流開始，串流用戶端行程的結束則用 `pidfd` 偵測。後端以 `status` 事件將串流的開始與結束傳給面板，面板用此資訊顯示提示方塊並鎖定選項。為了找出在包裝指令稿安裝之前開始的串流，後端用 `inotify` 偵測 `streaming_client` 檔案被開啟。當檔案被開啟時，後端在 1 秒後確認執行中的串流用戶端的函式庫清單裡是否有注入函式庫。若沒有注入函式庫，後端將 `status` 的 `stream` 回報為「未套用」（`missed`），該行程的結束同樣用 `pidfd` 偵測。後端將在桌面模式下執行的串流用戶端排除在偵測對象之外。
+12. **色彩調整：** 後端依 Contrast、Gamma、Saturation 的值與 Content Brightness 的變化量（增益）產生 17×17×17 的 3D LUT（`.cube`），並以 `xprop` 將此 LUT 指定到 gamescope 的 `GAMESCOPE_COLOR_LOOK_PQ` 屬性。後端為每種設定組合寫入一個 `look_pq_s###_c###_g###_p###.cube` 檔案，並刪除未使用的檔案。當 Contrast、Gamma、Saturation 皆為預設值且增益為 1 時，後端移除該屬性。色彩調整需要 `xprop`（SteamOS 預設包含）。沒有 `xprop` 時，外掛程式無法套用色彩調整與串流中的 Content Brightness 變更，並顯示錯誤方塊。不過，HDR 串流本身以及串流開始時套用 Content Brightness 不需要 `xprop`。
+13. **分析工具：** 外掛程式透過 gamescope 的 `GAMESCOPE_DEBUG_HDR_HEATMAP`、`GAMESCOPE_RESHADE_EFFECT`（`lilium__hdr_analysis.fx`）屬性開啟與關閉 HDR 調整可視化。使用者開啟的可視化在串流開始時套用，在串流結束時移除。後端從串流用戶端記錄檔（`/tmp/streaming_client.log`）、Steam 的 `console-linux.txt` 與 `host_gamut` 檔案讀取串流資訊。
+14. **防止反覆還原：** 若 Steam 在 10 分鐘內 3 次將 `streaming_client` 還原為原始檔案，外掛程式停止重新安裝包裝指令稿並顯示錯誤方塊。當使用者變更 HDR Streaming 或重新載入外掛程式時，外掛程式重新嘗試安裝包裝指令稿。
+15. **安全模式：** 從外掛程式載入或 Steam 結束時起到安裝包裝指令稿之前（最長 5 分鐘），後端監看具有音量＋鍵的輸入裝置（`/dev/input/event*`）。當使用者按住音量＋鍵 3 秒以上時，後端建立 `safe_mode` 檔案，還原原始的 `streaming_client`，然後停止事件監看。為了在其他程式 grab 輸入裝置時仍能察覺按鍵輸入，後端在監看輸入裝置期間以 1 秒間隔輪詢按鍵狀態。當使用者解除安全模式時，後端刪除 `safe_mode` 檔案，並照常開始等待安裝包裝指令稿。
+16. **彈出通知：** 外掛程式顯示三種彈出通知。外掛程式在 Steam 畫面顯示之後顯示安全模式通知與就緒通知（收到 Steam 的服務就緒訊號 `App.WaitForServicesInitialized` 5 秒後，沒有訊號時為 20 秒後）。外掛程式只在載入時啟動一次此等待。
+    - **安全模式：** 當外掛程式以安全模式啟動時，顯示一次安全模式通知。
+    - **未套用：** 當使用者在包裝指令稿安裝之前開始串流時，外掛程式一偵測到就顯示「未套用」通知。外掛程式不等待 Steam 畫面就顯示此通知，面板關閉時也會顯示。外掛程式在安全模式下不顯示「未套用」通知。
+    - **就緒：** 外掛程式在 Steam 啟動後首次就緒時顯示一次就緒通知。外掛程式在 Steam 視窗上留下已顯示通知的標記，因此即使使用者重新載入外掛程式，也不會重複顯示通知。當使用者重新啟動 Steam 時，外掛程式會再次顯示通知。外掛程式在串流中不顯示通知，在串流結束 2 秒後顯示。若在外掛程式就緒前開始的串流在就緒前結束，外掛程式一就緒就顯示通知。外掛程式在顯示之前重新查詢狀態，若正在串流或外掛程式未處於就緒狀態，則不顯示通知，並在下次狀態變更時重新判定。
+17. **個別遊戲設定檔：** 外掛程式依遊戲分別儲存 Content Brightness、Contrast、Gamma、Saturation 的值。其他選項所有遊戲共用 Global 值。
+    - **辨識遊戲：** 後端依包裝指令稿寫入 `stream_event` 的 `--appid` 區分遊戲，因為串流用戶端行程的命令列在 `exec` 剛完成時讀取可能仍是空的。對於外掛程式載入之前就在執行的串流，後端從 `/proc/<pid>/cmdline` 讀取 `--appid`。當後端無法辨識正在執行的遊戲時，面板不顯示設定檔選單。前端從 Steam 收藏庫（`appStore`）讀取遊戲名稱。
+    - **儲存：** 外掛程式在 `settings.json` 的 `games` 項目中依 appid 儲存 Content Brightness、Contrast、Gamma、Saturation 的值。當使用者開啟設定檔開關時，外掛程式複製目前的 Global 值建立該遊戲的設定檔；當使用者關閉開關時，外掛程式刪除設定檔。面板只在串流中顯示此開關，安全模式下開關不運作。
+    - **套用：** 當串流的遊戲有設定檔時，外掛程式在串流期間讀寫設定檔的值，串流結束後使用 Global 值。後端對 `paper_white` 檔案一律寫入 Global 值。注入函式庫在建立算繪器時讀取該檔案的值，因此後端將遊戲的 Content Brightness 以 LUT 增益（`遊戲值 ÷ 串流開始時的 Global 值`）套用。
+    - **重設：** 當使用者在使用個別遊戲設定檔時按下 Reset All Settings，外掛程式只將該遊戲的設定檔還原為預設值。其他情況下，外掛程式只將 Global 設定還原為預設值，保留遊戲設定檔。
+    - **滑桿：** Steam 的滑桿不會再次通知上次通知過的值。因此當值以設定檔開關或重設等滑桿操作以外的方式變更時，之後的滑桿輸入可能被忽略。面板在這種情況下重建滑桿（`option-fields.tsx`）。
 
 ## 選項
 
@@ -79,28 +84,28 @@
 | HDR Streaming | 開 | 開 / 關 | 串流中無法變更，下次連線起套用 |
 | FSR Upscaling | 開 | 開 / 關 | 串流中無法變更，下次連線起套用 |
 | Frame Generation | 關 | 開 / 關 | 需要 LSFG-VK 與 Lossless Scaling，條件不符時關閉，串流中無法變更，下次連線起套用 |
-| 控制器內嵌介面 | 自動 | 自動 / Start / Back / Guide / Y / 停用 | 儲存在 Steam 的遠端暢玩用戶端設定（不儲存在外掛程式設定檔案），串流中無法變更，下次連線起套用 |
+| 控制器內嵌介面 | 自動 | 自動 / Start / Back / Guide / Y / 停用 | 儲存在 Steam 的遠端暢玩用戶端設定與外掛程式設定檔案，串流中無法變更，下次連線起套用 |
 | Content Brightness | 200 nits | 80～480 nits，級距 10 nits | 串流中可變更 |
 | Contrast | 100% | 0～200%，級距 5 | 串流中可變更 |
 | Gamma | 1.00 | 0.50～2.00，級距 0.05 | 串流中可變更 |
 | Saturation | 100% | 0～200%，級距 5 | 串流中可變更 |
 
-Content Brightness、Contrast、Gamma、Saturation 也可儲存到個別遊戲設定檔。Reset All Settings 將外掛程式選項還原為預設值（使用遊戲設定檔時僅還原該設定檔），串流中無法變更的選項（HDR Streaming、FSR Upscaling、Frame Generation）維持不變。控制器內嵌介面與 HDR 調整可視化不在重設範圍內。
+使用者可以將 Content Brightness、Contrast、Gamma、Saturation 分別儲存到個別遊戲設定檔。當使用者按下 Reset All Settings 時，外掛程式將選項還原為預設值（使用個別遊戲設定檔時僅還原該設定檔）。不過，串流中進行重設時，外掛程式不變更串流中無法變更的選項（HDR Streaming、FSR Upscaling、Frame Generation）的值。控制器內嵌介面與 HDR 調整可視化不在 Reset All Settings 的範圍內。即使使用者移除外掛程式，設定檔案（`settings.json`）與 `StreamHDR` 設定檔仍會保留。
 
 ## 亮度計算
 
-以下內容在 Windows 主機與 SteamOS 3.10.1 上測試。串流畫面的亮度依下列順序決定。
+以下內容是在 Windows 主機與 SteamOS 3.10.1 上測試的結果。串流畫面的亮度依下列順序決定。
 
 1. 主機遊戲決定 HDR 內容的亮度（遊戲設定中的最高亮度等）。
 2. 主機 Windows 的 SDR 內容亮度（滑桿值 s）將串流的參考白設為 `80 + 4 × s` nits。滑桿為 50 時是 280 nits。
-3. 用戶端將此參考白依 Content Brightness 重新繪製。內容亮度變為 `Content Brightness ÷ 主機參考白` 倍，此比值稱為 PW 校正。主機 SDR 內容亮度為 50、Content Brightness 為預設的 200 nits 時，PW 校正為 200 nits ÷ 280 nits ≈ 0.71。調低主機的 SDR 內容亮度會使校正變大、畫面變亮，調高則變暗。
-4. gamescope 乘上亮度滑桿的增益後繪製。
+3. 串流用戶端將主機的參考白依 Content Brightness 的亮度重新算繪。其結果是內容亮度變為 `Content Brightness ÷ 主機參考白` 倍，本文件將此比值稱為 PW 校正。當主機的 SDR 內容亮度為 50、Content Brightness 為預設的 200 nits 時，PW 校正為 200 nits ÷ 280 nits ≈ 0.71。當使用者調低主機的 SDR 內容亮度時，PW 校正變大，串流畫面變亮；當使用者調高該亮度時，串流畫面變暗。
+4. gamescope 乘上亮度滑桿的增益後繪製畫面。
 
-遊戲的最高亮度與紙白只改變主機的內容，不改變 PW 校正。
+主機遊戲的最高亮度與紙白設定只改變主機的內容，不改變 PW 校正。
 
 ### 算繪上限
 
-算繪上限是 HDR 內容所能具有的最高亮度限制，與實際螢幕顯示多少 nits 無關。超過此值的內容亮度都繪成同一種白色，因而產生削波。算繪上限與亮度滑桿的增益成反比，為 `約 1850 nits ÷ 增益`，量測誤差約 ±5%。
+算繪上限是 HDR 內容所能具有的最高亮度的限制。它與螢幕實際顯示多少 nits 無關。超過此值的內容亮度全部繪成同一種白色，因而產生削波。算繪上限與亮度滑桿的增益成反比，為 `約 1850 nits ÷ 增益`，此計算式的量測誤差約為 ±5%。
 
 | 亮度滑桿 | 增益 | 算繪上限 |
 |---|---|---|
@@ -109,7 +114,7 @@ Content Brightness、Contrast、Gamma、Saturation 也可儲存到個別遊戲�
 | 80 | 1.945 | 約 951 nits |
 | 76 | 1.753 | 約 1055 nits |
 
-當主機內容亮度乘上 PW 校正超過算繪上限時產生削波。主機 SDR 內容亮度 50、Content Brightness 200 nits 時，若主機遊戲最高亮度為 800 nits，內容值約 571 nits，滑桿 100 時沒有削波；若為 1000 nits，約 714 nits，會產生削波。
+當主機內容的亮度乘上 PW 校正後超過算繪上限時，會產生削波。例如，當主機的 SDR 內容亮度為 50、Content Brightness 為 200 nits 時，若主機遊戲的最高亮度為 800 nits，內容值約為 571 nits，因此在亮度滑桿 100 時沒有削波。若最高亮度為 1000 nits，內容值約為 714 nits，因此會產生削波。
 
 ## 檔案結構
 
@@ -141,6 +146,8 @@ src/                         前端（React、Decky UI）
   keep-all.tsx, word-breaks.ts  說明文字依詞換行
   overlay-hotkey.ts          控制器內嵌介面：讀寫遠端暢玩設定
   overlay-hotkey-field.tsx   控制器內嵌介面下拉選單
+  overlay-keep.ts            還原與追蹤控制器內嵌介面的儲存值
+  overlay-input.ts           將 Steam 畫面是否覆蓋串流畫面告知後端
   analysis-tools.tsx         分析工具
   info-page.tsx              Plugin Info 頁面
   status.ts                  後端狀態與事件
@@ -156,27 +163,29 @@ tests/                       後端單元測試
 docs/                        疑難排解與開發資訊文件
 ```
 
-外掛程式在裝置上建立下列檔案。
+外掛程式在裝置上建立或修改下列檔案。
 
 | 路徑 | 內容 |
 |---|---|
 | `~/.local/share/Steam/steamrt64/streaming_client` | 包裝指令稿（原始檔案為 `streaming_client.real`） |
 | `~/.local/share/decky-stream-hdr/sdl_hdr_shim.so` | 注入函式庫 |
-| `~/.local/share/decky-stream-hdr/enabled` | HDR Streaming 旗標（存在即開啟） |
-| `~/.local/share/decky-stream-hdr/safe_mode` | 安全模式旗標（存在即為安全模式） |
-| `~/.local/share/decky-stream-hdr/lsfg` | 畫格生成旗標（存在即開啟；LSFG-VK 版本與已檢查檔案的狀態） |
+| `~/.local/share/decky-stream-hdr/enabled` | HDR Streaming 旗標（檔案存在時開啟） |
+| `~/.local/share/decky-stream-hdr/safe_mode` | 安全模式旗標（檔案存在時為安全模式） |
+| `~/.local/share/decky-stream-hdr/lsfg` | 畫格生成旗標（檔案存在時開啟；LSFG-VK 版本與已確認檔案的狀態） |
 | `~/.local/share/decky-stream-hdr/host_gamut` | 注入函式庫記錄的主機影像色域 |
 | `~/.local/share/decky-stream-hdr/paper_white` | Content Brightness 值 |
 | `~/.local/share/decky-stream-hdr/stream_event` | 包裝指令稿記錄的串流開始事件 |
-| `~/.local/share/decky-stream-hdr/upscale` | 解析度調整旗標（存在時包裝指令稿在 `:1` 執行用戶端） |
+| `~/.local/share/decky-stream-hdr/upscale` | 解析度調整旗標（檔案存在時包裝指令稿在 `:1` 執行串流用戶端） |
 | `~/.local/share/decky-stream-hdr/stream_screen` | 包裝指令稿用來告知目前串流在 `:1` 執行的檔案 |
+| `~/.local/share/decky-stream-hdr/stream_white` | 目前串流開始時的 Content Brightness |
+| `~/.local/share/decky-stream-hdr/input_block` | 阻擋串流輸入期間的後端 PID |
 | `~/.local/share/decky-stream-hdr/luts/` | 色彩調整 LUT 檔案 |
-| `~/homebrew/settings/decky-stream-hdr/settings.json` | 選項值與個別遊戲設定檔 |
+| `~/homebrew/settings/decky-stream-hdr/settings.json` | 選項值、個別遊戲設定檔、控制器內嵌介面的值 |
 | `~/.config/lsfg-vk/conf.toml` | LSFG-VK 的設定檔案（外掛程式只加入 `StreamHDR` 設定檔） |
 
 ## 開發指令
 
-以下列指令安裝、檢查、測試與建置前端。
+開發者以下列指令安裝前端相依套件，並執行型別檢查、後端單元測試與前端建置。
 
 ```bash
 yarn install
@@ -186,18 +195,18 @@ yarn build        # 前端建置（dist/）
 yarn serve        # 瀏覽器模擬頁面：http://localhost:5173/（以 Language 選取或 ?lang=en, ko, ja, zh-CN, zh-TW）
 ```
 
-模擬頁面是對 Decky 與 Steam UI 的仿製，間距與字型僅為近似。最終外觀需在裝置上確認。
+瀏覽器模擬頁面是對 Decky 與 Steam UI 的仿製，間距與字型可能與實際不同。開發者需要在裝置上確認畫面的最終外觀。
 
-注入函式庫只能在 Linux 上建置，因此發行 zip 在 Linux 機器上製作。
+注入函式庫只能在 Linux 上建置，因此開發者在 Linux 機器上製作發行 zip。
 
 ```bash
 make -C backend           # backend/out/sdl_hdr_shim.so
 sh scripts/package.sh     # release/decky-stream-hdr-<version>.zip
 ```
 
-發行時將 `release/` 中的三個檔案上傳到 GitHub Releases：`decky-stream-hdr-<version>.zip`、其總和檢查碼檔案 `decky-stream-hdr-<version>.zip.sha256`，以及終端機安裝指令稿 `install.sh`。`install.sh` 下載最新發行版的 zip 並核對總和檢查碼，再請 Decky Loader 的本機 API 安裝，因此不需要 Decky 的開發人員模式。若已安裝，則更新至最新版本。
+開發者在發行時將 `release/` 中的三個檔案上傳到 GitHub Releases。這三個檔案是 `decky-stream-hdr-<version>.zip`、其總和檢查碼檔案 `decky-stream-hdr-<version>.zip.sha256`，以及終端機安裝指令稿 `install.sh`。`install.sh` 下載最新發行版的 zip 並核對總和檢查碼，再透過 Decky Loader 的本機 API 要求安裝外掛程式，因此使用者不需要開啟 Decky 的開發人員模式。若外掛程式已經安裝，`install.sh` 會將外掛程式更新到最新版本。
 
-開發期間可在裝置上拉取儲存庫，一次完成建置並安裝到 Decky。過程中會要求輸入 `sudo` 密碼。
+開發期間，開發者可以在裝置上拉取儲存庫，以下列指令建置外掛程式並安裝到 Decky。安裝指令稿在執行過程中會要求輸入 `sudo` 密碼。
 
 ```bash
 git pull
@@ -206,7 +215,7 @@ sh scripts/install-dev.sh
 
 ## 手動復原
 
-若無法移除外掛程式，或 Steam 更新畫面反覆出現、遊戲模式無法開機，請透過 SSH 或 TTY 連線，依序執行下列指令。
+若無法移除外掛程式，或 Steam 更新畫面反覆出現、遊戲模式無法開機，請透過 SSH 或 TTY 連線到裝置，依序執行下列指令。
 
 ```bash
 sudo systemctl stop plugin_loader
@@ -215,8 +224,8 @@ sudo rm -rf ~/homebrew/plugins/decky-stream-hdr ~/.local/share/decky-stream-hdr
 sudo reboot
 ```
 
-若第二個指令顯示檔案不存在，表示已還原為原始檔案，略過即可。
+若上面第二個指令（`mv`）出現「檔案不存在」的錯誤，表示 `streaming_client` 已經還原為原始檔案，請略過該指令。
 
 ## 多語言支援
 
-UI 與資訊頁面支援英文、韓文、日文、簡體中文與繁體中文，README 與文件也以這五種語言提供。文案位於 `src/locales/` 的 `en.ts`（基準語言）、`ko.ts`、`ja.ts`、`zh-CN.ts`、`zh-TW.ts`。顯示語言依 Steam 的語言設定，不支援的語言以英文顯示。Steam 使用的用語沿用各語言 Steam 介面的寫法，OLED、HDR 等通用的英文技術術語以英文書寫。日文與中文的說明文字由 `src/word-breaks.ts` 依詞換行；若某個用語被拆成兩行，請將其加入該檔案的清單。要新增語言，請建立 `src/locales/<語言>.ts` 並在 `src/locales/index.ts` 中註冊。資訊頁面的內容與 [README](../README.zh-TW.md) 的介紹段落，以及從「使用方式」到「已知問題」的部分保持一致（資訊頁面不含安裝方式）。[疑難排解](TROUBLESHOOTING.zh-TW.md) 不放入資訊頁面，而是指向 GitHub 上的文件。
+外掛程式的 UI 與資訊頁面支援英文、韓文、日文、簡體中文與繁體中文，README 與文件也以這五種語言提供。UI 與資訊頁面的文案位於 `src/locales/` 的 `en.ts`（基準語言）、`ko.ts`、`ja.ts`、`zh-CN.ts`、`zh-TW.ts`。外掛程式依 Steam 的語言設定決定顯示語言，不支援的語言以英文顯示。翻譯文案時，請將 Steam 使用的用語依該語言 Steam 介面的寫法翻譯，OLED、HDR 等以英文通用的技術術語以英文書寫。UI 與資訊頁面的日文、中文說明文字由 `src/word-breaks.ts` 依詞換行。若某個用語被拆成兩行，請將該用語加入 `src/word-breaks.ts` 的清單。新增語言時，請建立 `src/locales/<語言>.ts` 並在 `src/locales/index.ts` 中註冊。資訊頁面的文案需要與 [README](../README.zh-TW.md) 的介紹段落，以及從「使用方式」到「已知問題」的內容保持一致（資訊頁面不含安裝方式）。資訊頁面不放入[疑難排解](TROUBLESHOOTING.zh-TW.md)的內容，而是指向 GitHub 上的文件。
