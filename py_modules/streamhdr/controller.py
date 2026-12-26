@@ -63,6 +63,7 @@ class Controller:
         self._listeners: List[Callable[[Dict[str, Any]], None]] = []
         self._look_applied = False  # True while the color LUT atom is set by us
         self._scaled_from = None  # the display's size, while the stream's X screen is smaller because of us
+        self._render_size = None  # the size we gave that screen
         self._closed = False  # unloading: the wrapper does not go back in
         self._clock = clock
         self.steam_running = steam_running  # the wrapper only goes in while Steam is up (see maintain)
@@ -575,9 +576,30 @@ class Controller:
             if limit and screen and tuple(limit) != tuple(screen):
                 self.gs.set_game_resolution(limit[0], limit[1], self.paths.gamescope_env)
                 self._scaled_from = screen
+                self._render_size = tuple(limit)
                 self.log.info("Showing the stream at %dx%d on a %dx%d display", limit[0], limit[1], screen[0], screen[1])
         except (gamescope.GamescopeError, OSError) as exc:
             self.log.error("Could not set the stream's resolution: %s", exc)
+
+    def on_client_log_changed(self) -> None:
+        """The limit only caps the video: a host whose screen has another shape sends a smaller one (2560x1600
+        under a limit of 3840x2160, for example), which the client would draw with bars at the sides, and gamescope
+        would add bars above and below. So the stream is shown at the size of the video once the client says it."""
+        with self._lock:
+            if not self.streaming or not self._scaled_from:
+                return
+            size = streaminfo.parse_client_log(streaminfo.read_tail(self.paths.client_log))["size"]
+            if not size:
+                return
+            width, height = (int(part) for part in size.split("x"))
+            if width <= 0 or height <= 0 or (width, height) == self._render_size:
+                return
+            try:
+                self.gs.set_game_resolution(width, height, self.paths.gamescope_env)
+                self._render_size = (width, height)
+                self.log.info("The video is %dx%d: showing the stream at that size", width, height)
+            except gamescope.GamescopeError as exc:
+                self.log.error("Could not set the stream's resolution: %s", exc)
 
     def _restore_render_size(self) -> None:
         """Gives the second X screen its size back, so that a game started on it later is not left with ours."""
@@ -589,7 +611,7 @@ class Controller:
             self.gs.set_game_resolution(screen[0], screen[1], self.paths.gamescope_env)
         except gamescope.GamescopeError as exc:
             self.log.error("Could not restore the screen size: %s", exc)
-        self._scaled_from = None
+        self._scaled_from = self._render_size = None
 
     def _upscale_wanted(self) -> bool:
         return bool(self.settings.get("hdr_enabled")) and bool(self.settings.get("upscale_enabled"))

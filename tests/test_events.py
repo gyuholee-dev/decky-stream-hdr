@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import os
 import shutil
 import struct
@@ -7,7 +8,7 @@ import unittest
 
 from streamhdr import events
 from streamhdr import events as events_module
-from streamhdr.events import ANY_CHANGE, IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_OPEN, WRITTEN, Events, FileEvent
+from streamhdr.events import ANY_CHANGE, IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_MODIFY, IN_OPEN, WRITTEN, Events, FileEvent
 from streamhdr.paths import Paths
 
 
@@ -143,6 +144,9 @@ class FakeInotify:
         self.watches[directory] = mask
         return True
 
+    def unwatch(self, directory):
+        self.watches.pop(directory, None)
+
     def fire(self, directory, name, mask):
         self.callback(FileEvent(directory, name, mask))
 
@@ -164,6 +168,7 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
         self.steam_exits = []
         self.call_times = []
         self.launches = []
+        self.log_changes = []
         self.pipes = {}  # pid -> (read fd, write fd): the read end plays the pidfd, writing to it plays the exit
         self.addCleanup(self.close_pipes)
         self.loop = asyncio.get_running_loop()
@@ -196,6 +201,7 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
             age_of=age_of,
             delay=delay,
             on_stream_launch=lambda: self.launches.append(1),
+            on_client_log=lambda: self.log_changes.append(1),
         )
         self.addCleanup(self.events.stop)
         return self.events
@@ -220,6 +226,23 @@ class EventsTests(unittest.IsolatedAsyncioTestCase):
         make_proc(self.proc, 300, ["/x/streaming_client.real"])
         self.make_events().start()
         self.assertEqual(self.streaming, [True])
+
+    async def test_the_client_log_is_followed_only_while_a_stream_runs(self):
+        logs = os.path.join(self.tmp, "logs")
+        os.makedirs(logs)
+        self.paths = dataclasses.replace(self.paths, client_log=os.path.join(logs, "client.log"))
+        self.make_events().start()
+        self.assertNotIn(logs, FakeInotify.last.watches)
+        make_proc(self.proc, 400, ["/x/streaming_client.real"])
+        self.write_event("start 400\n")
+        for _ in range(3):  # a burst of lines is looked at once
+            FakeInotify.last.fire(logs, "client.log", IN_MODIFY)
+        FakeInotify.last.fire(logs, "another.log", IN_MODIFY)
+        await self.settle(0.3)
+        self.assertEqual(self.log_changes, [1])
+        self.end_process(400)
+        await self.settle()
+        self.assertNotIn(logs, FakeInotify.last.watches)
 
     async def test_start_event_then_exit(self):
         make_proc(self.proc, 400, ["/x/streaming_client.real"])

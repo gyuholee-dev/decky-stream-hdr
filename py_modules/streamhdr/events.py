@@ -33,6 +33,7 @@ QUIET_SECONDS = 30.0
 # While Steam is not running the check repeats, waiting longer each time up to this many seconds.
 MAX_ABSENT_SECONDS = 30.0
 
+IN_MODIFY = 0x2
 IN_ATTRIB = 0x4
 IN_CLOSE_WRITE = 0x8
 IN_MOVED_FROM = 0x40
@@ -49,6 +50,8 @@ ANY_CHANGE = WRITTEN | REMOVED | IN_ATTRIB
 # After the streaming client is launched, this long passes before we look at what is running: the process
 # has to be through its exec by then, so that its library list can be read.
 LAUNCH_SETTLE_SECONDS = 1.0
+# The streaming client writes its log in bursts; one look covers the lines of a burst.
+LOG_SETTLE_SECONDS = 0.2
 
 _HEADER = struct.Struct("iIII")  # wd, mask, cookie, name length
 
@@ -92,6 +95,12 @@ class Inotify:
             return False
         self._directories[wd] = directory
         return True
+
+    def unwatch(self, directory: str) -> None:
+        for wd, watched in list(self._directories.items()):
+            if watched == directory:
+                self._libc.inotify_rm_watch(self._fd, wd)
+                del self._directories[wd]
 
     def _readable(self) -> None:
         try:
@@ -292,6 +301,7 @@ class Events:
         delay: Optional[Callable[[], float]] = None,
         on_unapplied_end: Callable[[], None] = lambda: None,
         on_stream_launch: Callable[[], None] = lambda: None,
+        on_client_log: Callable[[], None] = lambda: None,
     ):
         self._paths = paths
         self._loop = loop
@@ -304,6 +314,8 @@ class Events:
         self._proc_root = proc_root
         self._on_unapplied_end = on_unapplied_end
         self._on_stream_launch = on_stream_launch
+        self._on_client_log = on_client_log
+        self._log_timer: Optional[asyncio.TimerHandle] = None
         self._launch_timer: Optional[asyncio.TimerHandle] = None
         self._unapplied_fd: Optional[int] = None
         self._unapplied_lock = threading.Lock()
@@ -351,6 +363,7 @@ class Events:
         if self._launch_timer is not None:
             self._launch_timer.cancel()
             self._launch_timer = None
+        self._watch_client_log(False)
         self._untrack()
         self._forget_unapplied()
         self._streaming = False  # or the next stream after a restart of the watching would go unnoticed
@@ -380,7 +393,29 @@ class Events:
 
     # -- file events -----------------------------------------------------
 
+    def _watch_client_log(self, streaming: bool) -> None:
+        """The client's log is followed only while a stream runs: it says the size of the video."""
+        if self._log_timer is not None:
+            self._log_timer.cancel()
+            self._log_timer = None
+        if self._inotify is None or not self._paths.client_log:
+            return
+        directory = os.path.dirname(self._paths.client_log)
+        if streaming:
+            self._inotify.watch(directory, IN_MODIFY)
+        else:
+            self._inotify.unwatch(directory)
+
+    def _fire_client_log(self) -> None:
+        self._log_timer = None
+        self._on_client_log()
+
     def _on_file_event(self, event: FileEvent) -> None:
+        if event.mask & IN_MODIFY:
+            # Not restarted by further lines: a log that keeps growing must not put the look off for ever.
+            if self._log_timer is None and os.path.join(event.directory, event.name) == self._paths.client_log:
+                self._log_timer = self._loop.call_later(LOG_SETTLE_SECONDS, self._fire_client_log)
+            return
         if event.mask & IN_OPEN:
             # The streaming client is being opened, which is what Steam does to start it (it may also look at the
             # file otherwise). With the plugin in place it is the wrapper, without it the original: either way
@@ -571,4 +606,5 @@ class Events:
     def _set_streaming(self, streaming: bool) -> None:
         if streaming != self._streaming:
             self._streaming = streaming
+            self._watch_client_log(streaming)
             self._on_streaming(streaming)

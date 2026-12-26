@@ -62,6 +62,7 @@ class Plugin:
             delay=self.controller.settle_seconds,
             on_unapplied_end=lambda: react(self.controller.on_missed_stream_ended),
             on_stream_launch=lambda: react(self.controller.on_stream_launched),
+            on_client_log=lambda: react(self.controller.on_client_log_changed),
             logger=decky.logger,
         )
         self.controller.steam_running = self.events.steam_running

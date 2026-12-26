@@ -457,6 +457,32 @@ class UpscaleTests(WrapperTestCase):
         self.start_stream(controller)
         self.assertNotIn(("resolution", (2560, 1440)), self.gs.calls)
 
+    def write_client_log(self, controller, text):
+        controller.paths = dataclasses.replace(controller.paths, client_log=os.path.join(self.tmp, "client.log"))
+        with open(controller.paths.client_log, "w") as handle:
+            handle.write(text)
+        controller.on_client_log_changed()
+
+    def resolutions(self):
+        return [call[1] for call in self.gs.calls if call[0] == "resolution"]
+
+    def test_the_stream_takes_the_size_of_a_video_of_another_shape(self):
+        controller = self.make()
+        self.gs.screen = (1920, 1200)
+        self.start_stream(controller)
+        line = "x - Video size: 2304x1440, output size: 2560x1440, overlay size: 2560x1440\n"
+        self.write_client_log(controller, line)
+        self.write_client_log(controller, line)  # the same size is set once
+        self.assertEqual(self.resolutions(), [(2560, 1440), (2304, 1440)])
+        controller.on_streaming_changed(False)
+        self.assertEqual(self.resolutions()[-1], (1920, 1200))
+
+    def test_the_video_size_is_ignored_when_the_stream_is_not_scaled(self):
+        controller = self.make()
+        self.start_stream(controller, second_screen=False)
+        self.write_client_log(controller, "x - Video size: 2304x1440, output size: 2560x1440\n")
+        self.assertEqual(self.resolutions(), [])
+
     def test_the_screen_gets_its_size_back_after_the_stream(self):
         controller = self.make()
         self.start_stream(controller)
