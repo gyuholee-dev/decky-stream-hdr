@@ -32,10 +32,13 @@
 4. **分辨率调整（FSR Upscaling）：** 串流客户端自行将串流画面放大或缩小到显示器尺寸进行渲染，因此 gamescope 的缩放器（FSR、快捷访问菜单的缩放模式和缩放滤镜）不会应用于串流画面。当用户开启 HDR Streaming 和 FSR Upscaling 时，插件按以下方式让 gamescope 像处理本地游戏一样放大或缩小串流画面。
     - **在游戏用的 X 屏幕上运行：** 串流窗口原本显示在与 Steam UI 相同的 X 屏幕（`:0`）上。如果插件更改该屏幕的尺寸，快捷访问菜单也会受影响而被裁切。因此插件创建 `upscale` 标志文件。当该标志存在时，包装脚本在运行游戏的第二个 X 屏幕（`:1`）上运行串流客户端，并写入 `stream_screen` 文件告知插件。Steam 容器内没有 `:1` 的套接字文件，因此包装脚本在抽象套接字列表（`/proc/net/unix`）中确认 `:1` 是否存在。如果 `:1` 不存在，包装脚本在 `:0` 上运行串流客户端，插件也不更改分辨率。
     - **指定分辨率：** 当 Steam 的分辨率限制（`localconfig.vdf` 中的 `ClientConfig`，字段 2 和 3）与显示器分辨率不同时，后端在串流开始时通过 `GAMESCOPE_XWAYLAND_MODE_CONTROL` 属性将 `:1` 的分辨率指定为限制值。串流结束时，后端将 `:1` 的分辨率恢复为结束时的屏幕尺寸。因此即使用户在串流中连接或断开显示器，`:1` 也会恢复为适合当前屏幕的分辨率。后端将 `GAMESCOPE_XWAYLAND_MODE_CONTROL` 属性的最后一个值指定为 `1`，因为该值为 `0` 时 gamescope 会将分辨率钳制到显示器尺寸，大于显示器的分辨率不会生效。
+    - **匹配视频尺寸：** 分辨率限制只是视频尺寸的上限，因此当主机画面的比例与限制值的比例不同时，主机发送的视频会小于限制值（例如，限制值为 3840x2160 时，16:10 主机发送 2560x1600）。如果后端让 `:1` 保持限制值的分辨率，串流客户端会在视频左右加上黑边，gamescope 将该画面适配到 16:10 显示屏时又会在上下加上黑边。因此后端只在串流期间用 `inotify` 监视串流客户端日志，当日志中的 `Video size` 变化时，将 `:1` 的分辨率指定为视频尺寸。此处理只适用于因限制值与显示分辨率不同、由后端指定了 `:1` 分辨率的串流。
     - **缩放模式：** 当 Steam 的分辨率限制小于显示器分辨率时，gamescope 按照快捷访问菜单中选择的缩放模式放大串流画面。当 gamescope 将大于显示器的 16:9 串流缩小以适应 16:10 屏幕时，自动、居中、适应三种模式得到的画面相同，上下均有黑边。
 5. **Steam 界面覆盖期间的输入阻断：** 用户在串流中打开 Steam 菜单或快捷访问菜单，是为了操作 Steam 界面。然而，当串流客户端运行在游戏用的 X 屏幕（`:1`）上时，即使 `:0` 上打开了 Steam 菜单，串流客户端仍会继续向主机发送控制器输入。结果，用户操作菜单的输入也会传到主机上的游戏或程序，主机上会执行用户并不打算进行的操作。本地游戏的输入由 Steam 在虚拟控制器阶段阻断，但串流客户端直接读取控制器，因此 Steam 的阻断对它不起作用。所以插件在 Steam 界面覆盖串流画面期间阻断串流客户端的输入。
-    - **检测：** 前端（`overlay-input.ts`）每 0.1 秒读取一次 Steam 的画面状态（`CompositionStateStore.m_eLatestCompositionState`）。当该值不是 0（无覆盖）、1（通知）或 4（屏幕键盘）时，前端告知后端 Steam 界面已覆盖串流画面。此时如果有正在 `:1` 上运行的串流，后端将自身的 PID 写入 `input_block` 文件。注入库只在该文件中记录的 PID 对应的进程存活期间阻断输入。
+    - **检测：** 前端（`overlay-input.ts`）用 `observe_` 订阅保存 Steam 画面状态（`CompositionStateStore.m_eLatestCompositionState`）的 MobX 可观察对象，不定时读取该值。Steam 可能较晚创建这个存储对象或重新创建，因此前端在游戏启动或结束时以及焦点移动时重新确认订阅对象。当该值不是 0（没有覆盖）、1（通知）或 4（屏幕键盘）时，前端通知后端 Steam 画面已覆盖串流。如果此时有在 `:1` 上运行的串流，后端将自身的 PID 写入 `input_block` 文件。注入库只在该文件所写 PID 的进程存活期间屏蔽输入。这个存储对象不是 Steam 的公开接口，因此前端找不到它时，输入不会被屏蔽。
     - **内置控制器：** 串流客户端通过 `SDL_hid_read_timeout` 读取内置控制器的状态报告（Steam Deck 格式）。注入库将该报告中的按键、触控板、角速度、扳机、摇杆和触控板压力的值屏蔽为 0 后传给串流客户端。因此用户打开 Steam 菜单时正在按住的输入在主机上也会被释放。阻断输入期间，注入库不将其他格式的报告传给串流客户端。
+    - **关闭菜单的按键：** 当用户用 B 键等按键关闭 Steam 画面时，屏蔽解除后该键仍处于按下状态，主机会将其当作新的输入。因此注入库在用户松开之前，不传递屏蔽期间新按下的 A、B、X、Y。屏蔽开始前就一直按住的 A、B、X、Y 以及其他所有输入，在屏蔽解除后立即传递。这与 Steam 在本地游戏中只过滤 A、B、X、Y 的行为一致。此处理适用于内置控制器的状态报告。
+    - **解除 Steam 的按键重复：** 当用户按住方向键并触摸画面关闭 Steam 画面时，串流中 Steam 画面收不到松开按键的信号，方向重复和音效会持续。因此 Steam 画面关闭时，前端清除 `FocusNavController` 中每个输入源的按键重复定时器。
     - **SDL 事件：** 串流客户端通过 `SDL_PollEvent` 和 `SDL_AddEventWatch` 的回调接收 SDL 事件，因此注入库对两条路径的事件都进行过滤。外接控制器的输入通过监视回调传入。阻断输入期间，注入库丢弃按下和移动事件，将摇杆和扳机事件的值改为 0，按键和键盘的释放事件则照常传递。不过，如果用户按住外接控制器的按键打开菜单，注入库不会代替用户生成该按键的释放事件。
 6. **控制器叠加界面：** 在游戏模式下，Steam 不在界面上显示控制器叠加界面快捷键设置，并以 `--controller-overlay-hotkey none` 运行串流客户端。在 Legion Go 2 上，由于虚拟键盘，叠加界面快捷键的默认值为 ESC，用户无法打开串流菜单。插件通过 `SteamClient.RemotePlay` 读写远程畅玩客户端设置（protocol buffer 的字段 16），将用户选择的快捷键保存到 Steam。快捷访问面板中没有 `SteamClient.RemotePlay`，因此插件从打开面板的主页面（`window.opener`）获取该对象。包装脚本（v5）用 Steam 通过 `--settingsdata` 参数传来的已保存快捷键替换 `--controller-overlay-hotkey none` 参数后运行原程序。如果已保存的快捷键为自动或不存在，包装脚本不更改 Steam 给出的参数。串流客户端只在启动时读取一次快捷键，因此用户无法在串流中更改快捷键。插件也将用户选择的快捷键保存到 `settings.json`。插件启动时如果 Steam 的值与保存的值不同，插件将保存的值重新应用到 Steam。之后当 Steam 的值发生变化时，插件保存新的值（`overlay-keep.ts`）。
 7. **帧生成：** 插件的帧生成支持 LSFG-VK 2（Decky LSFG-VK 0.15，DLL 为 `lsfg-vk.dll`）和 LSFG-VK 1（0.12，`Lossless.dll`），根据配置文件（`~/.config/lsfg-vk/conf.toml`）的 `version` 区分两个版本。两个版本都需要 Lossless Scaling 的 `lsfg-vk` 分支才能工作。判定帧生成是否可用并处理配置文件的代码位于 `py_modules/streamhdr/lsfg.py`。
@@ -205,6 +208,18 @@ sh scripts/package.sh     # release/decky-stream-hdr-<version>.zip
 ```
 
 开发者在发布时将 `release/` 中的三个文件上传到 GitHub Releases。这三个文件是 `decky-stream-hdr-<version>.zip`、其校验和文件 `decky-stream-hdr-<version>.zip.sha256`，以及终端安装脚本 `install.sh`。`install.sh` 下载最新发布的 zip 并核对校验和，然后通过 Decky Loader 的本地 API 请求安装插件，因此用户不需要开启 Decky 的开发者模式。如果插件已经安装，`install.sh` 会将插件更新到最新版本。
+
+开发者先将新版本以预发布形式发布，实际使用后再升级为正式版本。
+
+1. 开发者用 `gh release create v<version> --prerelease` 发布三个文件。预发布版本不会被设为最新版本，因此 README 中的安装命令仍安装上一个正式版本。
+2. 在测试预发布版本的设备上，指定要安装的版本。
+
+    ```bash
+    curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/download/v<version>/install.sh | STREAMHDR_VERSION=<version> sh
+    ```
+
+3. 测试中发现错误时，开发者删除预发布版本及其标签（`gh release delete v<version> --cleanup-tag`），修复后以新的版本号重新发布。已发布的文件不做替换。
+4. 没有问题时，开发者不重新构建，直接将预发布版本升级（`gh release edit v<version> --prerelease=false --latest`）。
 
 开发期间，开发者可以在设备上拉取仓库，用以下命令构建插件并安装到 Decky。安装脚本在执行过程中会要求输入 `sudo` 密码。
 

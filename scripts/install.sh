@@ -4,7 +4,7 @@
 #
 #   curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/download/install.sh | sh
 #
-# It finds the latest release, reads the checksum published with it and asks Decky to install the zip.
+# It finds the latest release (or the one named by STREAMHDR_VERSION, such as a pre-release, which is never the latest), reads the checksum published with it and asks Decky to install the zip.
 # Decky downloads the zip itself and refuses it when the checksum does not match.
 # The zip is downloaded and checked here before Decky is asked to install it.
 # Testing: STREAMHDR_ZIP_URL and STREAMHDR_SHA256 name a zip and its checksum instead of the latest release.
@@ -30,11 +30,16 @@ if [ -n "${STREAMHDR_ZIP_URL:-}" ]; then
     [ -n "$checksum" ] || fail "STREAMHDR_SHA256 is required with STREAMHDR_ZIP_URL."
     version="test"
 else
-    echo "Looking for the latest release"
-    tag_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest") || fail "Could not reach GitHub."
-    tag="${tag_url##*/}"
-    version="${tag#v}"
-    [ -n "$version" ] && [ "$version" != "latest" ] || fail "Could not find a release."
+    if [ -n "${STREAMHDR_VERSION:-}" ]; then
+        version="${STREAMHDR_VERSION#v}"
+        tag="v$version"
+    else
+        echo "Looking for the latest release"
+        tag_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest") || fail "Could not reach GitHub."
+        tag="${tag_url##*/}"
+        version="${tag#v}"
+        [ -n "$version" ] && [ "$version" != "latest" ] || fail "Could not find a release."
+    fi
     zip_url="https://github.com/$REPO/releases/download/$tag/decky-stream-hdr-$version.zip"
     checksum=$(curl -fsSL "$zip_url.sha256" | cut -d' ' -f1) || fail "Could not read the checksum of release $version."
     [ "${#checksum}" -eq 64 ] || fail "The checksum of release $version is not valid."

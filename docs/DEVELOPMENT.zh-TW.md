@@ -32,10 +32,13 @@
 4. **解析度調整（FSR Upscaling）：** 串流用戶端自行將串流畫面放大或縮小到螢幕尺寸進行算繪，因此 gamescope 的縮放器（FSR、快速存取選單的縮放模式與縮放濾鏡）不會套用到串流畫面。當使用者開啟 HDR Streaming 與 FSR Upscaling 時，外掛程式依下列方式讓 gamescope 像處理本機遊戲一樣放大或縮小串流畫面。
     - **在遊戲用的 X 畫面上執行：** 串流視窗原本顯示在與 Steam UI 相同的 X 畫面（`:0`）上。若外掛程式變更該畫面的尺寸，快速存取選單也會受影響而被裁切。因此外掛程式建立 `upscale` 旗標檔案。當此旗標存在時，包裝指令稿在執行遊戲的第二個 X 畫面（`:1`）執行串流用戶端，並寫入 `stream_screen` 檔案告知外掛程式。Steam 容器內沒有 `:1` 的通訊端檔案，因此包裝指令稿在抽象通訊端清單（`/proc/net/unix`）中確認 `:1` 是否存在。若 `:1` 不存在，包裝指令稿在 `:0` 執行串流用戶端，外掛程式也不變更解析度。
     - **指定解析度：** 當 Steam 的解析度限制（`localconfig.vdf` 中的 `ClientConfig`，欄位 2 與 3）與螢幕解析度不同時，後端在串流開始時以 `GAMESCOPE_XWAYLAND_MODE_CONTROL` 屬性將 `:1` 的解析度指定為限制值。串流結束時，後端將 `:1` 的解析度還原為結束當時的畫面尺寸。因此即使使用者在串流中連接或中斷螢幕，`:1` 也會還原為符合目前畫面的解析度。後端將 `GAMESCOPE_XWAYLAND_MODE_CONTROL` 屬性的最後一個值指定為 `1`，因為該值為 `0` 時 gamescope 會將解析度限縮到螢幕尺寸，大於螢幕的解析度不會生效。
+    - **配合影像尺寸：** 解析度限制只是影像尺寸的上限，因此當主機畫面的比例與限制值的比例不同時，主機傳送的影像會小於限制值（例如，限制值為 3840x2160 時，16:10 主機傳送 2560x1600）。如果後端讓 `:1` 保持限制值的解析度，串流用戶端會在影像左右加上黑邊，gamescope 將該畫面配合 16:10 顯示器時又會在上下加上黑邊。因此後端只在串流期間以 `inotify` 監看串流用戶端記錄檔，當記錄中的 `Video size` 變化時，將 `:1` 的解析度指定為影像尺寸。此處理只適用於因限制值與顯示解析度不同、由後端指定了 `:1` 解析度的串流。
     - **縮放模式：** 當 Steam 的解析度限制小於螢幕解析度時，gamescope 依快速存取選單中選擇的縮放模式放大串流畫面。當 gamescope 將大於螢幕的 16:9 串流縮小以符合 16:10 畫面時，自動、置中、符合三種模式得到的畫面相同，上下皆有黑邊。
 5. **Steam 畫面覆蓋期間的輸入阻擋：** 使用者在串流中開啟 Steam 選單或快速存取選單，是為了操作 Steam 畫面。然而，當串流用戶端在遊戲用的 X 畫面（`:1`）上執行時，即使 `:0` 上開啟了 Steam 選單，串流用戶端仍會持續向主機傳送控制器輸入。結果，使用者操作選單的輸入也會傳到主機上的遊戲或程式，主機上會執行使用者並未打算進行的動作。本機遊戲的輸入由 Steam 在虛擬控制器階段阻擋，但串流用戶端直接讀取控制器，因此 Steam 的阻擋對它不起作用。所以外掛程式在 Steam 畫面覆蓋串流畫面期間阻擋串流用戶端的輸入。
-    - **偵測：** 前端（`overlay-input.ts`）每 0.1 秒讀取一次 Steam 的畫面狀態（`CompositionStateStore.m_eLatestCompositionState`）。當此值不是 0（無覆蓋）、1（通知）或 4（螢幕鍵盤）時，前端告知後端 Steam 畫面已覆蓋串流畫面。此時若有正在 `:1` 上執行的串流，後端將自身的 PID 寫入 `input_block` 檔案。注入函式庫只在該檔案所記錄的 PID 對應的行程存活期間阻擋輸入。
+    - **偵測：** 前端（`overlay-input.ts`）以 `observe_` 訂閱保存 Steam 畫面狀態（`CompositionStateStore.m_eLatestCompositionState`）的 MobX 可觀察物件，不定時讀取該值。Steam 可能較晚建立這個儲存物件或重新建立，因此前端在遊戲啟動或結束時以及焦點移動時重新確認訂閱對象。當該值不是 0（沒有覆蓋）、1（通知）或 4（螢幕鍵盤）時，前端通知後端 Steam 畫面已覆蓋串流。如果此時有在 `:1` 上執行的串流，後端將自身的 PID 寫入 `input_block` 檔案。注入函式庫只在該檔案所寫 PID 的行程存活期間封鎖輸入。這個儲存物件不是 Steam 的公開介面，因此前端找不到它時，輸入不會被封鎖。
     - **內建控制器：** 串流用戶端以 `SDL_hid_read_timeout` 讀取內建控制器的狀態報告（Steam Deck 格式）。注入函式庫將此報告中的按鍵、觸控板、角速度、扳機、搖桿與觸控板壓力的值遮罩為 0 後傳給串流用戶端。因此使用者開啟 Steam 選單時正在按住的輸入在主機上也會被放開。阻擋輸入期間，注入函式庫不將其他格式的報告傳給串流用戶端。
+    - **關閉選單的按鍵：** 當使用者以 B 鍵等按鍵關閉 Steam 畫面時，封鎖解除後該鍵仍處於按下狀態，主機會將其當作新的輸入。因此注入函式庫在使用者放開之前，不傳遞封鎖期間新按下的 A、B、X、Y。封鎖開始前就一直按住的 A、B、X、Y 以及其他所有輸入，在封鎖解除後立即傳遞。這與 Steam 在本機遊戲中只過濾 A、B、X、Y 的行為一致。此處理適用於內建控制器的狀態回報。
+    - **解除 Steam 的按鍵重複：** 當使用者按住方向鍵並觸控畫面關閉 Steam 畫面時，串流中 Steam 畫面收不到放開按鍵的訊號，方向重複和音效會持續。因此 Steam 畫面關閉時，前端清除 `FocusNavController` 中每個輸入來源的按鍵重複計時器。
     - **SDL 事件：** 串流用戶端透過 `SDL_PollEvent` 與 `SDL_AddEventWatch` 的回呼接收 SDL 事件，因此注入函式庫對兩條路徑的事件都進行篩選。外接控制器的輸入經由監看回呼傳入。阻擋輸入期間，注入函式庫丟棄按下與移動事件，將搖桿與扳機事件的值改為 0，按鍵與鍵盤的放開事件則照常傳遞。不過，若使用者按住外接控制器的按鍵開啟選單，注入函式庫不會代替使用者產生該按鍵的放開事件。
 6. **控制器內嵌介面：** 在遊戲模式中，Steam 不在畫面上顯示控制器內嵌介面快速鍵設定，並以 `--controller-overlay-hotkey none` 執行串流用戶端。在 Legion Go 2 上，因虛擬鍵盤之故，內嵌介面快速鍵的預設值為 ESC，使用者無法開啟串流選單。外掛程式透過 `SteamClient.RemotePlay` 讀寫遠端暢玩用戶端設定（protocol buffer 的欄位 16），將使用者選擇的快速鍵儲存到 Steam。快速存取面板沒有 `SteamClient.RemotePlay`，因此外掛程式從開啟面板的主頁面（`window.opener`）取得此物件。包裝指令稿（v5）以 Steam 透過 `--settingsdata` 引數傳來的已儲存快速鍵取代 `--controller-overlay-hotkey none` 引數後執行原始程式。若已儲存的快速鍵為自動或不存在，包裝指令稿不變更 Steam 給的引數。串流用戶端只在啟動時讀取一次快速鍵，因此使用者無法在串流中變更快速鍵。外掛程式也將使用者選擇的快速鍵儲存到 `settings.json`。外掛程式啟動時若 Steam 的值與儲存的值不同，外掛程式將儲存的值重新套用到 Steam。之後當 Steam 的值變更時，外掛程式儲存新的值（`overlay-keep.ts`）。
 7. **畫格生成：** 外掛程式的畫格生成支援 LSFG-VK 2（Decky LSFG-VK 0.15，DLL 為 `lsfg-vk.dll`）與 LSFG-VK 1（0.12，`Lossless.dll`），依設定檔案（`~/.config/lsfg-vk/conf.toml`）的 `version` 區分兩個版本。兩個版本都需要 Lossless Scaling 的 `lsfg-vk` 分支才能運作。判定畫格生成是否可用並處理設定檔的程式碼位於 `py_modules/streamhdr/lsfg.py`。
@@ -205,6 +208,18 @@ sh scripts/package.sh     # release/decky-stream-hdr-<version>.zip
 ```
 
 開發者在發行時將 `release/` 中的三個檔案上傳到 GitHub Releases。這三個檔案是 `decky-stream-hdr-<version>.zip`、其總和檢查碼檔案 `decky-stream-hdr-<version>.zip.sha256`，以及終端機安裝指令稿 `install.sh`。`install.sh` 下載最新發行版的 zip 並核對總和檢查碼，再透過 Decky Loader 的本機 API 要求安裝外掛程式，因此使用者不需要開啟 Decky 的開發人員模式。若外掛程式已經安裝，`install.sh` 會將外掛程式更新到最新版本。
+
+開發者先將新版本以預先發行版發布，實際使用後再升級為正式版本。
+
+1. 開發者以 `gh release create v<version> --prerelease` 發布三個檔案。預先發行版不會被設為最新版本，因此 README 中的安裝指令仍安裝上一個正式版本。
+2. 在測試預先發行版的裝置上，指定要安裝的版本。
+
+    ```bash
+    curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/download/v<version>/install.sh | STREAMHDR_VERSION=<version> sh
+    ```
+
+3. 測試中發現錯誤時，開發者刪除預先發行版及其標籤（`gh release delete v<version> --cleanup-tag`），修正後以新的版本號重新發布。已發布的檔案不做替換。
+4. 沒有問題時，開發者不重新建置，直接將預先發行版升級（`gh release edit v<version> --prerelease=false --latest`）。
 
 開發期間，開發者可以在裝置上拉取儲存庫，以下列指令建置外掛程式並安裝到 Decky。安裝指令稿在執行過程中會要求輸入 `sudo` 密碼。
 
