@@ -194,12 +194,60 @@ typedef int (*HidReadTimeoutFunction)(void *, unsigned char *, size_t, int);
 /* The Steam Deck's state report, which the built-in controller sends: 01 00 09 40, a packet number, then the
  * state. Clears everything that can be held: buttons and trackpads (bytes 8 to 23), the turning rates (30 to 35),
  * and triggers, sticks and pad pressure (44 to 59). False for any other report. */
+static bool is_state_report(const unsigned char *report, int length) {
+    return length == 64 && report[0] == 0x01 && report[1] == 0x00 && report[2] == 0x09;
+}
+
 static bool let_go(unsigned char *report, int length) {
-    if (length != 64 || report[0] != 0x01 || report[1] != 0x00 || report[2] != 0x09) return false;
+    if (!is_state_report(report, length)) return false;
     memset(report + 8, 0, 16);
     memset(report + 30, 0, 6);
     memset(report + 44, 0, 16);
     return true;
+}
+
+/* The press that closes a Steam menu is often still down when the block ends, and the host would take it for a new
+ * one. So A, B, X or Y pressed during the block stays let go until it is released. What was held all along, since
+ * before the block, comes back as it was. Every other input comes back at once, pressed during the block or not: it
+ * is what Steam does for a local game. */
+#define FACE_BYTE 8
+#define FACE_BUTTONS 0xF0 /* A, X, B, Y */
+
+struct pad {
+    void *device;
+    bool blocked;
+    unsigned char held; /* face buttons held since before the block */
+    unsigned char kept; /* face buttons to keep from the host until released */
+};
+
+/* Takes one state report of a controller and changes it into what the client gets. */
+static void filter_report(struct pad *pad, unsigned char *report, bool blocked) {
+    unsigned char face = report[FACE_BYTE] & FACE_BUTTONS;
+    if (blocked) {
+        /* a button kept back from the last menu was not held for the host, so it does not count */
+        pad->held = pad->blocked ? pad->held & face : face & ~pad->kept;
+        pad->blocked = true;
+        let_go(report, 64);
+        return;
+    }
+    if (pad->blocked) { /* the first report after the block */
+        pad->kept = face & ~pad->held;
+        pad->blocked = false;
+    }
+    pad->kept &= face;
+    report[FACE_BYTE] &= ~pad->kept;
+}
+
+static struct pad *pad_of(void *device) {
+    static struct pad pads[8];
+    static unsigned int next;
+    for (size_t i = 0; i < sizeof pads / sizeof *pads; i++) {
+        if (pads[i].device == device) return &pads[i];
+    }
+    struct pad *pad = &pads[next++ % (sizeof pads / sizeof *pads)];
+    memset(pad, 0, sizeof *pad);
+    pad->device = device;
+    return pad;
 }
 
 /* The client reads the controller itself. While blocked, its state reports say that nothing is touched, so that
@@ -209,8 +257,11 @@ int SDL_hid_read_timeout(void *device, unsigned char *data, size_t length, int m
     if (!real) real = (HidReadTimeoutFunction)dlsym(RTLD_NEXT, "SDL_hid_read_timeout");
     if (!real) return -1;
     int bytes = real(device, data, length, milliseconds);
-    if (bytes <= 0 || !input_blocked()) return bytes;
-    return let_go(data, bytes) ? bytes : 0;
+    if (bytes <= 0) return bytes;
+    bool blocked = input_blocked();
+    if (!is_state_report(data, bytes)) return blocked ? 0 : bytes;
+    filter_report(pad_of(device), data, blocked);
+    return bytes;
 }
 
 /* Key, mouse, joystick, gamepad and touch input is swallowed. Letting go (key up, button up, finger lifted, a
