@@ -66,8 +66,8 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 
 - Content Brightness: HDR 출력의 밝기를 조정합니다. 1000 nits 디스플레이 기준 200~230을 권장합니다.
 - Contrast: HDR 출력의 대비를 조정합니다. OLED 디스플레이에서는 기본값을 권장합니다.
-- Gamma: HDR 출력의 감마를 조정합니다. OLED 디스플레이에서는 0.85~1.00을 권장합니다.
-- Saturation: HDR 출력의 채도를 조정합니다. OLED 디스플레이에서는 125~135%를 권장합니다.
+- Gamma: HDR 출력의 감마를 조정합니다. OLED 디스플레이에서는 50~60을 권장합니다.
+- Saturation: HDR 출력의 채도를 조정합니다. OLED 디스플레이에서는 63~68을 권장합니다.
 - 모든 값은 스트리밍 중에도 변경할 수 있으며 변경 즉시 적용됩니다.
 - 스트리밍 중에 "이 게임의 프로필 저장"을 켜면 위의 네 값을 해당 게임의 설정으로 따로 저장합니다. 끄면 그 게임의 프로필을 삭제하고 Global 설정을 사용합니다.
 

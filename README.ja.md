@@ -66,8 +66,8 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 
 - Content Brightness：HDR出力の明るさを調整します。1000 nitsのディスプレイでは200～230がおすすめです。
 - Contrast：HDR出力のコントラストを調整します。OLEDディスプレイでは初期値がおすすめです。
-- Gamma：HDR出力のガンマを調整します。OLEDディスプレイでは0.85～1.00がおすすめです。
-- Saturation：HDR出力の彩度を調整します。OLEDディスプレイでは125～135%がおすすめです。
+- Gamma：HDR出力のガンマを調整します。OLEDディスプレイでは50～60がおすすめです。
+- Saturation：HDR出力の彩度を調整します。OLEDディスプレイでは63～68がおすすめです。
 - すべての値はストリーミング中も変更でき、すぐに反映されます。
 - ストリーミング中に「ゲームごとのプロファイルを使用」をオンにすると、上の4つの値がそのゲームの設定として別に保存されます。オフにするとそのゲームのプロファイルを削除し、Globalの設定を使います。
 

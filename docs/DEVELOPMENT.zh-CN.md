@@ -65,7 +65,7 @@
 9. **安装时机：** 插件只在 Steam 运行时安装包装脚本。当可以确定 `streaming_client` 处于原始状态时（插件加载时即为原文件，或 Steam 退出时插件已将其恢复），插件在 Steam 启动 15 秒后安装包装脚本。像强制断电那样 Steam 可能在包装脚本仍存在的情况下启动时，插件考虑到 Steam 恢复 `streaming_client` 并重启所需的时间，等待 30 秒。即使用户在这段等待时间内从面板更改选项，插件也不立即安装包装脚本，只保存设置。当包装脚本和注入库已安装，且没有错误、未处于安全模式时，插件判定为“已就绪”。
 10. **Steam 退出时恢复：** 后端用 `pidfd` 监视 `steamrt64/steam` 进程，在 Steam 的顶层客户端退出时立即恢复原始的 `streaming_client`。像退出游戏时一同结束的进程那样，由正在运行的 Steam 客户端启动的子进程，其父进程仍然存活，因此后端不将其退出视为 Steam 退出。因为如果后端看到子进程退出就恢复原文件，会在 Steam 仍在运行时移除包装脚本。这种情况下，插件在重新安装包装脚本之前的 15 秒内未就绪，期间开始的串流不会应用插件的功能。每当被监视的进程退出，后端都将该进程的父进程和命令行开头记录到日志。每当 Steam 退出，后端还会预约一次包装脚本的安装检查。像桌面模式那样，在原始 `streaming_client` 已经位于原位置的状态下 Steam 退出时，文件不会发生变化，因此如果不预约检查，下一次运行的游戏模式 Steam 就不会安装包装脚本。
 11. **检测串流：** 后端读取包装脚本写入 `stream_event` 文件的内容得知串流开始，串流客户端进程的退出则用 `pidfd` 检测。后端以 `status` 事件将串流的开始和结束传给面板，面板用该信息显示提示框并锁定选项。为了找到在包装脚本安装之前开始的串流，后端用 `inotify` 检测 `streaming_client` 文件被打开。当文件被打开时，后端在 1 秒后确认运行中的串流客户端的库列表里是否有注入库。如果没有注入库，后端将 `status` 的 `stream` 报告为“未应用”（`missed`），该进程的退出同样用 `pidfd` 检测。后端将在桌面模式下运行的串流客户端排除在检测对象之外。
-12. **色彩调整：** 后端根据 Contrast、Gamma、Saturation 的值和 Content Brightness 的变化量（增益）生成 17×17×17 的 3D LUT（`.cube`），并用 `xprop` 将该 LUT 指定到 gamescope 的 `GAMESCOPE_COLOR_LOOK_PQ` 属性。后端为每种设置组合写入一个 `look_pq_s###_c###_g###_p###.cube` 文件，并删除未使用的文件。当 Contrast、Gamma、Saturation 均为默认值且增益为 1 时，后端移除该属性。色彩调整需要 `xprop`（SteamOS 默认包含）。没有 `xprop` 时，插件无法应用色彩调整和串流中的 Content Brightness 更改，并显示错误框。不过，HDR 串流本身以及串流开始时应用 Content Brightness 不需要 `xprop`。
+12. **色彩调整：** 后端根据 Contrast、Gamma、Saturation 的值和 Content Brightness 的变化量（增益）生成 17×17×17 的 3D LUT（`.cube`），并用 `xprop` 将该 LUT 指定到 gamescope 的 `GAMESCOPE_COLOR_LOOK_PQ` 属性。后端为每种设置组合写入一个 `look_pq_v5_s###_c###_g###_p###_b###_m#####.cube` 文件，并删除未使用的文件。Contrast、Gamma、Saturation 的范围为 0～100，50 表示不做任何更改。Gamma 将黑色与显示器峰值亮度之间的 PQ 信号中点在该区间的 25% 到 75% 之间上移（大于 50）或下移，并使幂函数曲线通过该中点。Contrast 是 PQ 信号上以 Content Brightness 的 13% 为中间调中心的 S 形曲线，其斜率的取值使每一格带来相同幅度的画面变化。两条曲线只作用于亮度，黑色和显示器峰值亮度的位置保持不变。后端从显示器的 EDID 读取峰值亮度，显示器未提供时使用 1000 nits。当 Contrast、Gamma、Saturation 均为默认值且增益为 1 时，后端移除该属性。色彩调整需要 `xprop`（SteamOS 默认包含）。没有 `xprop` 时，插件无法应用色彩调整和串流中的 Content Brightness 更改，并显示错误框。不过，HDR 串流本身以及串流开始时应用 Content Brightness 不需要 `xprop`。
 13. **分析工具：** 插件通过 gamescope 的 `GAMESCOPE_DEBUG_HDR_HEATMAP`、`GAMESCOPE_RESHADE_EFFECT`（`lilium__hdr_analysis.fx`）属性开启和关闭 HDR 调试可视化。用户开启的可视化在串流开始时应用，在串流结束时移除。后端从串流客户端日志（`/tmp/streaming_client.log`）、Steam 的 `console-linux.txt` 和 `host_gamut` 文件读取串流信息。
 14. **防止反复恢复：** 如果 Steam 在 10 分钟内 3 次将 `streaming_client` 恢复为原文件，插件停止重新安装包装脚本并显示错误框。当用户更改 HDR Streaming 或重新加载插件时，插件重新尝试安装包装脚本。
 15. **安全模式：** 从插件加载或 Steam 退出时起到安装包装脚本之前（最长 5 分钟），后端监视带有音量+键的输入设备（`/dev/input/event*`）。当用户按住音量+键 3 秒以上时，后端创建 `safe_mode` 文件，恢复原始的 `streaming_client`，然后停止事件监视。为了在其他程序 grab 输入设备时仍能察觉按键输入，后端在监视输入设备期间以 1 秒间隔轮询按键状态。当用户解除安全模式时，后端删除 `safe_mode` 文件，并照常开始等待安装包装脚本。
@@ -75,7 +75,7 @@
     - **就绪：** 插件在 Steam 启动后首次就绪时显示一次就绪通知。插件在 Steam 窗口上留下已显示通知的标记，因此即使用户重新加载插件，也不会重复显示通知。当用户重启 Steam 时，插件会再次显示通知。插件在串流中不显示通知，在串流结束 2 秒后显示。如果在插件就绪前开始的串流在就绪前结束，插件一就绪就显示通知。插件在显示之前重新查询状态，如果正在串流或插件未处于就绪状态，则不显示通知，并在下次状态变化时重新判定。
 17. **按游戏的配置文件：** 插件按游戏分别保存 Content Brightness、Contrast、Gamma、Saturation 的值。其他选项所有游戏共用 Global 值。
     - **识别游戏：** 后端根据包装脚本写入 `stream_event` 的 `--appid` 区分游戏，因为串流客户端进程的命令行在 `exec` 刚完成时读取可能仍为空。对于插件加载之前就在运行的串流，后端从 `/proc/<pid>/cmdline` 读取 `--appid`。当后端无法识别正在运行的游戏时，面板不显示配置文件菜单。前端从 Steam 库（`appStore`）读取游戏名称。
-    - **保存：** 插件在 `settings.json` 的 `games` 项中按 appid 保存 Content Brightness、Contrast、Gamma、Saturation 的值。当用户开启配置文件开关时，插件复制当前的 Global 值创建该游戏的配置文件；当用户关闭开关时，插件删除配置文件。面板只在串流中显示该开关，安全模式下开关不起作用。
+    - **保存：** 插件在 `settings.json` 的 `games` 项中按 appid 保存 Content Brightness、Contrast、Gamma、Saturation 的值。三个色彩值的键为 `contrast_level`、`gamma_level`、`saturation_level`。插件读取 1.3.10 及更早版本保存的 `contrast`、`gamma`、`saturation` 值时，会将其换算为 0～100 刻度。当用户开启配置文件开关时，插件复制当前的 Global 值创建该游戏的配置文件；当用户关闭开关时，插件删除配置文件。面板只在串流中显示该开关，安全模式下开关不起作用。
     - **应用：** 当串流的游戏有配置文件时，插件在串流期间读写配置文件的值，串流结束后使用 Global 值。后端向 `paper_white` 文件始终写入 Global 值。注入库在创建渲染器时读取该文件的值，因此后端将游戏的 Content Brightness 作为 LUT 增益（`游戏值 ÷ 串流开始时的 Global 值`）应用。
     - **重置：** 当用户在使用按游戏配置文件时按下 Reset All Settings，插件只将该游戏的配置文件恢复为默认值。其他情况下，插件只将 Global 设置恢复为默认值，保留游戏配置文件。
     - **滑块：** Steam 的滑块不会再次通知上次通知过的值。因此当值通过配置文件开关或重置等滑块操作以外的方式发生变化时，之后的滑块输入可能被忽略。面板在这种情况下重建滑块（`option-fields.tsx`）。
@@ -89,9 +89,9 @@
 | Frame Generation | 关 | 开 / 关 | 需要 LSFG-VK 和 Lossless Scaling，条件不满足时关闭，串流中无法更改，下次连接时生效 |
 | 控制器叠加界面 | 自动 | 自动 / Start / Back / Guide / Y / 停用 | 保存在 Steam 的远程畅玩客户端设置和插件设置文件中，串流中无法更改，下次连接时生效 |
 | Content Brightness | 200 nits | 80～480 nits，步长 10 nits | 串流中可更改 |
-| Contrast | 100% | 0～200%，步长 5 | 串流中可更改 |
-| Gamma | 1.00 | 0.50～2.00，步长 0.05 | 串流中可更改 |
-| Saturation | 100% | 0～200%，步长 5 | 串流中可更改 |
+| Contrast | 50 | 0～100，步长 1 | 串流中可更改 |
+| Gamma | 50 | 0～100，步长 1 | 串流中可更改 |
+| Saturation | 50 | 0～100，步长 1 | 串流中可更改 |
 
 用户可以将 Content Brightness、Contrast、Gamma、Saturation 单独保存到按游戏的配置文件中。当用户按下 Reset All Settings 时，插件将选项恢复为默认值（使用按游戏配置文件时仅恢复该配置文件）。不过，串流中进行重置时，插件不更改串流中无法更改的选项（HDR Streaming、FSR Upscaling、Frame Generation）的值。控制器叠加界面和 HDR 调试可视化不在 Reset All Settings 的范围内。即使用户删除插件，设置文件（`settings.json`）和 `StreamHDR` 配置文件仍会保留。
 

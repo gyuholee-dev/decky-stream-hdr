@@ -66,8 +66,8 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 
 - Content Brightness：调整 HDR 输出的亮度。1000 nits 显示器建议 200～230。
 - Contrast：调整 HDR 输出的对比度。OLED 屏幕建议保持默认值。
-- Gamma：调整 HDR 输出的伽马值。OLED 屏幕建议设为 0.85～1.00。
-- Saturation：调整 HDR 输出的饱和度。OLED 屏幕建议设为 125～135%。
+- Gamma：调整 HDR 输出的伽马值。OLED 屏幕建议设为 50～60。
+- Saturation：调整 HDR 输出的饱和度。OLED 屏幕建议设为 63～68。
 - 所有数值都可以在串流中更改，并立即生效。
 - 串流时开启“使用按游戏设置的配置文件”，上述四个数值会单独保存为该游戏的设置。关闭后会删除该游戏的配置文件，并使用 Global 设置。
 
