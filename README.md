@@ -67,7 +67,7 @@ curl -fsSL https://github.com/gyuholee-dev/decky-stream-hdr/releases/latest/down
 - Content Brightness: Adjusts the brightness of the HDR output. 200-230 is recommended for a 1000-nit display.
 - Contrast: Adjusts the contrast of the HDR output. The default is recommended for OLED displays.
 - Gamma: Adjusts the gamma of the HDR output. For OLED displays, 50-60 is recommended.
-- Saturation: Adjusts the color saturation of the HDR output. For OLED displays, 63-68 is recommended.
+- Saturation: Adjusts the color saturation of the HDR output. For OLED displays, 65-70 is recommended.
 - All values can be changed while streaming and take effect immediately.
 - If you turn on "Use per-game profile" while streaming, the four values above are saved separately as that game's settings. Turning it off deletes that game's profile and uses the Global settings.
 
