@@ -132,7 +132,8 @@ class Plugin:
         return await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.set_game_profile, enabled)
 
     async def get_stream_info(self):
-        return await asyncio.get_running_loop().run_in_executor(None, self.controller.stream_info)
+        # Behind the changes still queued: the peak read here follows the content brightness just asked for.
+        return await asyncio.get_running_loop().run_in_executor(self._option_executor, self.controller.stream_info)
 
     async def set_visualization(self, mode: str):
         return await asyncio.get_running_loop().run_in_executor(None, self.controller.set_visualization, mode)
