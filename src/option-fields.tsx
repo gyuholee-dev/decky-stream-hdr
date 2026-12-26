@@ -45,42 +45,35 @@ export function OptionToggle({ name, status, view, change, label, description, u
   );
 }
 
-// The slider prints the value as a plain number (1.1, 1.15, 1). The unit text that follows the number is used to pad it to a
-// fixed number of decimals, so that 1.10 and 1.00 are shown instead.
-function paddingZeros(shown: number, decimals: number): string {
-  const plain = String(shown);
-  const padded = shown.toFixed(decimals);
-  return padded.startsWith(plain) ? padded.slice(plain.length) : "";
+// Steam's slider remembers the last value it reported and does not report that one again, also after the value
+// was changed from outside (a game's profile switched on or off, Reset All Settings): the first presses back to it
+// then only make the sound. A slider whose value changed from outside is therefore made anew.
+function useRemadeOnOutsideChange(value: number) {
+  const own = useRef({ value, generation: 0 });
+  if (value !== own.current.value) own.current = { value, generation: own.current.generation + 1 };
+  return own;
 }
 
 export function OptionSlider({ name, suffix, status, view, change, label, description }: FieldContext & Texts & { name: SliderName; suffix?: string }) {
   const spec = options[name];
-  const scale = spec.scale ?? 1; // gamma is stored in hundredths and shown as the plain number
-  const shown = status[name] / scale;
-  const decimals = Math.round(Math.log10(scale)); // gamma: 2 (1.00); the whole-number options: 0
-  // Steam's slider remembers the last value it reported and does not report that one again, also after the value
-  // was changed from outside (a game's profile switched on or off, Reset All Settings): the first presses back to it
-  // then only make the sound. A slider whose value changed from outside is therefore made anew.
-  const own = useRef({ value: status[name], generation: 0 });
-  if (status[name] !== own.current.value) own.current = { value: status[name], generation: own.current.generation + 1 };
+  const own = useRemadeOnOutsideChange(status[name]);
   return (
     <PanelSectionRow>
       <SliderField
         key={own.current.generation}
         label={label}
         description={<KeepAll>{description}</KeepAll>}
-        value={shown}
+        value={status[name]}
         disabled={view.lockAll || (view.lockStreamFrozen && spec.frozenWhileStreaming)}
-        min={spec.min / scale}
-        max={spec.max / scale}
-        step={spec.step / scale}
-        resetValue={spec.default / scale}
+        min={spec.min}
+        max={spec.max}
+        step={spec.step}
+        resetValue={spec.default}
         showValue
-        valueSuffix={decimals > 0 ? paddingZeros(shown, decimals) : suffix}
+        valueSuffix={suffix}
         onChange={(next: number) => {
-          const stored = Math.round(next * scale);
-          own.current.value = stored;
-          change({ [name]: stored }, setOption(name, stored));
+          own.current.value = next;
+          change({ [name]: next }, setOption(name, next));
         }}
       />
     </PanelSectionRow>

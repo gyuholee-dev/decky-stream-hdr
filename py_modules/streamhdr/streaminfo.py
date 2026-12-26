@@ -4,6 +4,8 @@ Nothing here watches or polls: the panel asks when it is shown. A value that can
 """
 from __future__ import annotations
 
+import glob
+import os
 import re
 from typing import Any, Dict, Optional
 
@@ -49,6 +51,37 @@ def read_host_gamut(path: str) -> Optional[str]:
     """The gamut and range of the video the host sends, as the injected library reported them."""
     value = read_tail(path).strip()
     return value if re.fullmatch(r"BT\.(2020|709) (HDR|SDR)", value) else None
+
+
+def display_peak(drm_dir: str) -> Optional[int]:
+    """The peak brightness of the display in use, in nits, from the HDR block of its EDID. An external display
+    that is on wins over the built-in panel (eDP), as that is the one gamescope draws on."""
+    for connector in sorted(glob.glob(os.path.join(drm_dir, "card*-*")), key=lambda path: ("-eDP-" in path, path)):
+        try:
+            with open(os.path.join(connector, "enabled"), encoding="ascii") as handle:
+                if handle.read().strip() != "enabled":
+                    continue
+            with open(os.path.join(connector, "edid"), "rb") as handle:
+                return _edid_peak(handle.read())
+        except OSError:
+            continue
+    return None
+
+
+def _edid_peak(edid: bytes) -> Optional[int]:
+    """"Desired content max luminance" of the HDR static metadata block in a CTA-861 extension."""
+    for start in range(128, len(edid) - 127, 128):
+        block = edid[start : start + 128]
+        if block[0] != 2:
+            continue
+        index = 4
+        while index < min(block[2], 127):
+            tag, length = block[index] >> 5, block[index] & 31
+            data = block[index + 1 : index + 1 + length]
+            if tag == 7 and len(data) >= 4 and data[0] == 6 and data[3]:
+                return round(50 * 2 ** (data[3] / 32))
+            index += length + 1
+    return None
 
 
 def parse_peak(text: str, paper_white: int) -> Optional[float]:

@@ -77,6 +77,7 @@ class Paths:
     safe_mode: str
     steam_layer_dir: str = STEAM_LAYER_DIR  # see above
     proc_root: str = "/proc"
+    drm_dir: str = "/sys/class/drm"  # where the display in use tells its peak brightness
     unix_sockets: str = "/proc/net/unix"
     # Set while the stream is to be scaled up, and by the wrapper when it then started it on the second X screen.
     upscale_flag: str = ""

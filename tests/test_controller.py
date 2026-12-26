@@ -20,6 +20,21 @@ class SettingsTests(WrapperTestCase):
     def test_defaults_when_file_is_missing(self):
         self.assertTrue(Settings(self.path()).get("hdr_enabled"))
 
+    def test_color_values_saved_by_an_older_version_are_converted(self):
+        os.makedirs(os.path.dirname(self.path()), exist_ok=True)
+        with open(self.path(), "w", encoding="utf-8") as handle:
+            json.dump({"contrast": 110, "gamma": 85, "saturation": 135, "games": {"7": {"contrast": 200, "gamma": 120, "saturation": 0}}}, handle)
+        settings = Settings(self.path())
+        values = lambda s: (s.get("contrast"), s.get("gamma"), s.get("saturation"))
+        self.assertEqual(values(settings), (55, 61, 68))
+        settings.use_game("7")
+        self.assertEqual(values(settings), (100, 37, 0))
+        settings.set("contrast", 45)
+        again = Settings(self.path())
+        self.assertEqual(values(again), (55, 61, 68))  # converted once, not again
+        again.use_game("7")
+        self.assertEqual(values(again), (45, 37, 0))
+
     def test_values_persist(self):
         Settings(self.path()).set("hdr_enabled", False)
         self.assertFalse(Settings(self.path()).get("hdr_enabled"))
@@ -402,7 +417,7 @@ class ControllerTests(WrapperTestCase):
     def test_uninstall_cleans_up(self):
         controller = self.make()
         controller.set_option("hdr_enabled", True)
-        controller.set_option("saturation", 150)
+        controller.set_option("saturation", 75)
         controller.uninstall()
         self.assertFalse(os.path.exists(self.paths.shim))
         self.assertFalse(os.path.exists(self.paths.flag))
@@ -508,15 +523,15 @@ class SaturationTests(WrapperTestCase):
         self.gs = FakeGamescope()
         return Controller(self.paths, settings, gamescope_api=self.gs)
 
-    def lut(self, percent):
-        return os.path.join(self.paths.luts_dir, look.lut_filename(look.Look(percent, 100, 100, options.DEFAULTS["paper_white"], 100)))
+    def lut(self, setting):
+        return os.path.join(self.paths.luts_dir, look.lut_filename(look.Look(setting, 50, 50, options.DEFAULTS["paper_white"], 100)))
 
     def test_value_is_snapped_stored_and_lut_prepared(self):
         controller = self.make()
-        status = controller.set_option("saturation", 148)
-        self.assertEqual(status["saturation"], 150)
-        self.assertTrue(os.path.isfile(self.lut(150)))
-        self.assertEqual(Settings(os.path.join(self.tmp, "settings", "settings.json")).get("saturation"), 150)
+        status = controller.set_option("saturation", 75)
+        self.assertEqual(status["saturation"], 75)
+        self.assertTrue(os.path.isfile(self.lut(75)))
+        self.assertEqual(Settings(os.path.join(self.tmp, "settings", "settings.json")).get("saturation"), 75)
 
     def test_many_changes_at_once_leave_the_last_one_applied(self):
         """A slider held down sends requests from several threads at once."""
@@ -534,7 +549,7 @@ class SaturationTests(WrapperTestCase):
             inside.pop()
 
         self.gs.set_look = slow_set_look
-        threads = [threading.Thread(target=controller.set_option, args=("saturation", 110 + 10 * step)) for step in range(15)]
+        threads = [threading.Thread(target=controller.set_option, args=("saturation", 55 + 3 * step)) for step in range(15)]
         for thread in threads:
             thread.start()
         for thread in threads:
@@ -546,32 +561,32 @@ class SaturationTests(WrapperTestCase):
 
     def test_nothing_is_applied_while_not_streaming(self):
         controller = self.make()
-        controller.set_option("saturation", 150)
+        controller.set_option("saturation", 75)
         self.assertEqual(self.gs.calls, [])
 
     def test_stream_start_applies_and_end_clears(self):
         controller = self.make()
-        controller.set_option("saturation", 150)
+        controller.set_option("saturation", 75)
         controller.on_streaming_changed(True)
-        self.assertEqual(self.gs.look, self.lut(150))
+        self.assertEqual(self.gs.look, self.lut(75))
         controller.on_streaming_changed(False)
         self.assertIsNone(self.gs.look)
 
     def test_changing_value_during_stream_applies_immediately(self):
         controller = self.make()
         controller.on_streaming_changed(True)
-        controller.set_option("saturation", 135)
-        self.assertEqual(self.gs.look, self.lut(135))
-        controller.set_option("saturation", 175)
-        self.assertEqual(self.gs.look, self.lut(175))
+        controller.set_option("saturation", 68)
+        self.assertEqual(self.gs.look, self.lut(68))
+        controller.set_option("saturation", 88)
+        self.assertEqual(self.gs.look, self.lut(88))
 
     def test_default_value_clears_the_atom(self):
         controller = self.make()
-        controller.set_option("saturation", 150)
+        controller.set_option("saturation", 75)
         controller.on_streaming_changed(True)
-        controller.set_option("saturation", 100)
+        controller.set_option("saturation", 50)
         self.assertIsNone(self.gs.look)
-        self.assertFalse(os.path.exists(self.lut(100)))
+        self.assertFalse(os.path.exists(self.lut(50)))
 
     def test_default_value_never_touches_gamescope_when_nothing_was_set(self):
         controller = self.make()
@@ -581,21 +596,21 @@ class SaturationTests(WrapperTestCase):
 
     def test_gamescope_problem_is_reported(self):
         controller = self.make()
-        controller.set_option("saturation", 150)
+        controller.set_option("saturation", 75)
         self.gs.fail = True
         controller.on_streaming_changed(True)
         self.assertEqual(controller.status()["look_error"], {"code": "env_missing", "detail": None})
 
     def test_stop_clears_the_atom(self):
         controller = self.make()
-        controller.set_option("saturation", 150)
+        controller.set_option("saturation", 75)
         controller.on_streaming_changed(True)
         controller.stop()
         self.assertIsNone(self.gs.look)
 
     def test_start_clears_a_leftover_atom_from_this_plugin_only(self):
         controller = self.make()
-        self.gs.look = self.lut(150)
+        self.gs.look = self.lut(75)
         controller.start()
         self.assertIsNone(self.gs.look)
         controller = self.make()
@@ -774,7 +789,7 @@ class MaintainTests(WrapperTestCase):
 
     def test_leaves_a_correct_color_table_alone(self):
         controller = self.make()
-        controller.set_option("saturation", 150)
+        controller.set_option("saturation", 75)
         controller.on_streaming_changed(True)
         self.gs.calls.clear()
         controller.maintain()

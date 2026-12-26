@@ -15,6 +15,10 @@ class SpecTests(unittest.TestCase):
         for name, spec in options.SPEC.items():
             if isinstance(spec["default"], bool):
                 continue
+            if "values" in spec:
+                self.assertEqual(spec["values"], sorted(set(spec["values"])), name)
+                self.assertIn(spec["default"], spec["values"], name)
+                continue
             self.assertLessEqual(spec["min"], spec["default"], name)
             self.assertLessEqual(spec["default"], spec["max"], name)
             self.assertEqual((spec["default"] - spec["min"]) % spec["step"], 0, name)
@@ -33,14 +37,9 @@ class SpecTests(unittest.TestCase):
         self.assertEqual(options.snap("paper_white", 206), 210)
         self.assertEqual(options.snap("paper_white", 10), 80)
         self.assertEqual(options.snap("paper_white", 9999), 480)
-        self.assertEqual(options.snap("saturation", 148), 150)
-        self.assertEqual(options.snap("saturation", 999), 200)
+        self.assertEqual(options.snap("saturation", 999), 100)
         self.assertEqual(options.snap("contrast", -5), 0)
-        self.assertEqual(options.snap("contrast", 102), 100)
-        self.assertEqual(options.snap("gamma", 102), 100)
-        self.assertEqual(options.snap("gamma", 103), 105)
-        self.assertEqual(options.snap("gamma", 30), 50)
-        self.assertEqual(options.snap("gamma", 999), 200)
+        self.assertEqual(options.snap("gamma", 37), 37)
 
     def test_a_toggle_becomes_a_bool(self):
         self.assertIs(options.snap("hdr_enabled", 1), True)
@@ -49,7 +48,7 @@ class SpecTests(unittest.TestCase):
     def test_is_valid_checks_the_type(self):
         self.assertTrue(options.is_valid("hdr_enabled", False))
         self.assertFalse(options.is_valid("hdr_enabled", 1))
-        self.assertTrue(options.is_valid("saturation", 100))
+        self.assertTrue(options.is_valid("saturation", 50))
         self.assertFalse(options.is_valid("saturation", True))
         self.assertFalse(options.is_valid("saturation", "100"))
 
@@ -95,16 +94,16 @@ class OptionTests(WrapperTestCase):
 
     def test_contrast_and_gamma_are_snapped_and_saved(self):
         controller = self.make()
-        self.assertEqual(controller.set_option("contrast", 103)["contrast"], 105)
-        self.assertEqual(controller.set_option("gamma", 147)["gamma"], 145)
-        self.assertEqual(controller.set_option("gamma", 10)["gamma"], 50)
+        self.assertEqual(controller.set_option("contrast", 53)["contrast"], 53)
+        self.assertEqual(controller.set_option("gamma", 200)["gamma"], 100)
+        self.assertEqual(controller.set_option("gamma", -1)["gamma"], 0)
 
     def test_changes_while_streaming_use_a_new_look_file_and_drop_the_old_one(self):
         controller = self.make()
         controller.on_streaming_changed(True)
-        controller.set_option("contrast", 120)
+        controller.set_option("contrast", 60)
         first = controller.gs.look
-        controller.set_option("gamma", 80)
+        controller.set_option("gamma", 40)
         second = controller.gs.look
         self.assertNotEqual(first, second)
         self.assertFalse(os.path.exists(first))
@@ -128,16 +127,16 @@ class OptionTests(WrapperTestCase):
     def test_color_options_still_change_during_a_stream(self):
         controller = self.make()
         controller.on_streaming_changed(True)
-        self.assertEqual(controller.set_option("contrast", 120)["contrast"], 120)
+        self.assertEqual(controller.set_option("contrast", 60)["contrast"], 60)
         self.assertIsNotNone(controller.gs.look)
 
     def test_a_new_paper_white_gets_a_matching_color_table_ready(self):
         controller = self.make()
-        controller.set_option("contrast", 120)
+        controller.set_option("contrast", 60)
         controller.set_option("paper_white", 250)
         files = os.listdir(self.paths.luts_dir)
         self.assertEqual(len(files), 1)
-        self.assertTrue(files[0].endswith("_p250_b100.cube"))
+        self.assertTrue(files[0].endswith("_p250_b100_m01000.cube"))
 
     def test_unknown_options_are_ignored(self):
         controller = self.make()
@@ -147,22 +146,22 @@ class OptionTests(WrapperTestCase):
     def test_all_neutral_removes_the_look(self):
         controller = self.make()
         controller.on_streaming_changed(True)
-        controller.set_option("gamma", 80)
+        controller.set_option("gamma", 40)
         self.assertIsNotNone(controller.gs.look)
-        controller.set_option("gamma", 100)
+        controller.set_option("gamma", 50)
         self.assertIsNone(controller.gs.look)
 
     def test_reset_settings_restores_every_default(self):
         controller = self.make()
         controller.set_option("hdr_enabled", False)
         controller.set_option("paper_white", 250)
-        controller.set_option("contrast", 120)
-        controller.set_option("gamma", 80)
-        controller.set_option("saturation", 150)
+        controller.set_option("contrast", 60)
+        controller.set_option("gamma", 40)
+        controller.set_option("saturation", 75)
         status = controller.reset_settings()
         self.assertEqual(
             (status["hdr_enabled"], status["paper_white"], status["contrast"], status["gamma"], status["saturation"]),
-            (True, 200, 100, 100, 100),
+            (True, 200, 50, 50, 50),
         )
         self.assertEqual(self.read_file(), "200")
         self.assertTrue(status["wrapper"]["enabled"])
@@ -170,7 +169,7 @@ class OptionTests(WrapperTestCase):
     def test_reset_while_streaming_takes_the_look_off(self):
         controller = self.make()
         controller.on_streaming_changed(True)
-        controller.set_option("gamma", 80)
+        controller.set_option("gamma", 40)
         self.assertIsNotNone(controller.gs.look)
         controller.reset_settings()
         self.assertIsNone(controller.gs.look)
@@ -180,12 +179,12 @@ class OptionTests(WrapperTestCase):
         controller.set_option("hdr_enabled", True)
         controller.set_option("paper_white", 250)
         controller.on_streaming_changed(True)
-        controller.set_option("contrast", 120)
-        controller.set_option("saturation", 150)
+        controller.set_option("contrast", 60)
+        controller.set_option("saturation", 75)
         status = controller.reset_settings()
         self.assertTrue(status["hdr_enabled"])
         self.assertEqual(status["paper_white"], 200)  # it applies during a stream, so it is reset too
-        self.assertEqual((status["contrast"], status["gamma"], status["saturation"]), (100, 100, 100))
+        self.assertEqual((status["contrast"], status["gamma"], status["saturation"]), (50, 50, 50))
         self.assertEqual(self.read_file(), "200")
         self.assertTrue(status["wrapper"]["enabled"])
 

@@ -106,9 +106,9 @@ function ColorAdjustment({ field, locked }: { field: FieldContext; locked: boole
         <>
           {field.view.lockStreamFrozen && <GameProfile {...field} />}
           <OptionSlider {...field} name="paper_white" suffix=" nits" label={strings.paperWhiteLabel} description={strings.paperWhiteDescription} />
-          <OptionSlider {...field} name="contrast" suffix="%" label={strings.contrastLabel} description={strings.contrastDescription} />
+          <OptionSlider {...field} name="contrast" label={strings.contrastLabel} description={strings.contrastDescription} />
           <OptionSlider {...field} name="gamma" label={strings.gammaLabel} description={strings.gammaDescription} />
-          <OptionSlider {...field} name="saturation" suffix="%" label={strings.saturationLabel} description={strings.saturationDescription} />
+          <OptionSlider {...field} name="saturation" label={strings.saturationLabel} description={strings.saturationDescription} />
         </>
       )}
     </>

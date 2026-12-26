@@ -3,7 +3,7 @@
   "lsfg_enabled": { "default": false, "frozenWhileStreaming": true },
   "upscale_enabled": { "default": true, "frozenWhileStreaming": true },
   "paper_white": { "min": 80, "max": 480, "step": 10, "default": 200 },
-  "contrast": { "min": 0, "max": 200, "step": 5, "default": 100, "neutral": 100 },
-  "gamma": { "min": 50, "max": 200, "step": 5, "default": 100, "neutral": 100, "scale": 100 },
-  "saturation": { "min": 0, "max": 200, "step": 5, "default": 100, "neutral": 100 }
+  "contrast": { "min": 0, "max": 100, "step": 1, "default": 50, "neutral": 50 },
+  "gamma": { "min": 0, "max": 100, "step": 1, "default": 50, "neutral": 50 },
+  "saturation": { "min": 0, "max": 100, "step": 1, "default": 50, "neutral": 50 }
 }

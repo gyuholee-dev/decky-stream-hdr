@@ -40,7 +40,7 @@ export interface Status {
   saturation: number;
   paper_white: number;
   contrast: number;
-  gamma: number; // hundredths: 100 means 1.00
+  gamma: number;
   wrapper: WrapperStatus;
   error: ErrorInfo | null;
   look_error: ErrorInfo | null;

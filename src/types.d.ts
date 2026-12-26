@@ -27,7 +27,6 @@ declare module "streamhdr-options" {
     step: number;
     default: number;
     neutral?: number;
-    scale?: number;
     frozenWhileStreaming?: boolean;
   }
   export interface ToggleSpec {

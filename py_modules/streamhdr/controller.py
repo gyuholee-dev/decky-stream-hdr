@@ -259,7 +259,7 @@ class Controller:
             self.apply_hdr(self.settings.get("hdr_enabled"))
         elif name == "paper_white":
             self.apply_paper_white()
-            self._apply_look_setting()  # contrast and gamma are centered on the paper white
+            self._apply_look_setting()  # contrast is centered on the paper white
         elif name == "upscale_enabled":
             self._write_upscale_flag()
         else:
@@ -483,6 +483,7 @@ class Controller:
             self.settings.get("gamma"),
             self.settings.get("paper_white"),
             self._brightness_gain(),
+            streaminfo.display_peak(self.paths.drm_dir) or look.DEFAULT_PEAK_NITS,
         )
 
     def _brightness_gain(self) -> int:

@@ -6,12 +6,32 @@ import os
 import threading
 from typing import Any, Dict, Optional
 
-from .options import DEFAULTS, is_valid
+from .options import DEFAULTS, from_display_gamma, from_percent, is_valid, snap
 
 # The options a game can have values of its own for: the color adjustment.
 GAME_OPTIONS = ("paper_white", "contrast", "gamma", "saturation")
+# Up to 1.3.10 "contrast" and "saturation" were percentages and "gamma" a display gamma in hundredths, so the 0 to
+# 100 values are saved under keys of their own.
+SAVED_KEYS = {"contrast": "contrast_level", "gamma": "gamma_level", "saturation": "saturation_level"}
 # Steam's Controller Overlay buttons; the chosen one is kept here too, and no reset takes it away.
 OVERLAY_HOTKEYS = ("auto", "start", "back", "guide", "y", "none")
+
+
+def _read(values: Dict[str, Any]) -> Dict[str, Any]:
+    """Saved values under their option names, those of older versions converted."""
+    values = dict(values)
+    for name, key in SAVED_KEYS.items():
+        old = values.pop(name, None)
+        if key in values:
+            value = values.pop(key)
+            values[name] = snap(name, value) if is_valid(name, value) else value
+        elif old is not None and is_valid(name, old):
+            values[name] = from_display_gamma(old) if name == "gamma" else from_percent(name, old)
+    return values
+
+
+def _written(values: Dict[str, Any]) -> Dict[str, Any]:
+    return {SAVED_KEYS.get(key, key): value for key, value in values.items()}
 
 
 class Settings:
@@ -34,15 +54,17 @@ class Settings:
             return
         if not isinstance(stored, dict):
             return
+        games = stored.get("games")
+        stored = _read(stored)
         for key, default in DEFAULTS.items():
             value = stored.get(key, default)
             if is_valid(key, value):  # a value of the wrong type is ignored
                 self._values[key] = value
         if stored.get("overlay_hotkey") in OVERLAY_HOTKEYS:
             self.overlay_hotkey = stored["overlay_hotkey"]
-        games = stored.get("games")
         for appid, values in (games.items() if isinstance(games, dict) else ()):
             if isinstance(values, dict):
+                values = _read(values)
                 self._games[appid] = {key: values[key] if key in values and is_valid(key, values[key]) else DEFAULTS[key] for key in GAME_OPTIONS}
 
     def use_game(self, appid: Optional[str]) -> None:
@@ -98,5 +120,6 @@ class Settings:
         os.makedirs(os.path.dirname(self._path), exist_ok=True)
         tmp = "%s.%d.%d.tmp" % (self._path, os.getpid(), threading.get_ident())
         with open(tmp, "w", encoding="utf-8") as handle:
-            json.dump(dict(self._values, games=self._games, overlay_hotkey=self.overlay_hotkey), handle, indent=2)
+            games = {appid: _written(values) for appid, values in self._games.items()}
+            json.dump(dict(_written(self._values), games=games, overlay_hotkey=self.overlay_hotkey), handle, indent=2)
         os.replace(tmp, self._path)

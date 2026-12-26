@@ -32,31 +32,31 @@ class GameProfileTests(WrapperTestCase):
 
     def test_a_profile_starts_from_the_global_values_and_goes_away_again(self):
         controller = self.make()
-        controller.set_option("saturation", 120)
+        controller.set_option("saturation", 60)
         controller.on_streaming_changed(True)
         self.assertEqual(controller.status()["game"], {"appid": "10"})
         self.assertFalse(controller.status()["game_profile"])
-        self.assertEqual(controller.set_game_profile(True)["saturation"], 120)
-        self.assertEqual(controller.set_option("saturation", 150)["saturation"], 150)
+        self.assertEqual(controller.set_game_profile(True)["saturation"], 60)
+        self.assertEqual(controller.set_option("saturation", 75)["saturation"], 75)
         status = controller.set_game_profile(False)
-        self.assertEqual((status["saturation"], status["game_profile"]), (120, False))
+        self.assertEqual((status["saturation"], status["game_profile"]), (60, False))
 
     def test_a_profile_applies_to_its_game_only_and_is_kept(self):
         controller = self.make()
         controller.on_streaming_changed(True)
         controller.set_game_profile(True)
-        controller.set_option("saturation", 150)
+        controller.set_option("saturation", 75)
         controller.on_streaming_changed(False)
-        self.assertEqual(controller.status()["saturation"], 100)
+        self.assertEqual(controller.status()["saturation"], 50)
         self.assertIsNone(controller.status()["game"])
         self.appid = "20"
         controller.on_streaming_changed(True)
-        self.assertEqual(controller.status()["saturation"], 100)
+        self.assertEqual(controller.status()["saturation"], 50)
         controller.on_streaming_changed(False)
         self.appid = "10"
         again = self.make()  # a restart of the plugin keeps the profile
         again.on_streaming_changed(True)
-        self.assertEqual((again.status()["saturation"], again.status()["game_profile"]), (150, True))
+        self.assertEqual((again.status()["saturation"], again.status()["game_profile"]), (75, True))
 
     def test_the_stream_is_drawn_with_the_global_brightness_and_the_table_does_the_rest(self):
         controller = self.make()
@@ -71,17 +71,17 @@ class GameProfileTests(WrapperTestCase):
 
     def test_reset_touches_only_what_is_shown(self):
         controller = self.make()
-        controller.set_option("saturation", 120)
+        controller.set_option("saturation", 60)
         controller.on_streaming_changed(True)
         controller.set_game_profile(True)
-        controller.set_option("saturation", 150)
-        self.assertEqual(controller.reset_settings()["saturation"], 100)
-        self.assertEqual(controller.set_game_profile(False)["saturation"], 120)
+        controller.set_option("saturation", 75)
+        self.assertEqual(controller.reset_settings()["saturation"], 50)
+        self.assertEqual(controller.set_game_profile(False)["saturation"], 60)
         controller.set_game_profile(True)
         controller.on_streaming_changed(False)
         controller.reset_settings()  # outside a stream: the global values, the profiles stay
         controller.on_streaming_changed(True)
-        self.assertEqual(controller.status()["saturation"], 120)
+        self.assertEqual(controller.status()["saturation"], 60)
 
     def test_no_profile_without_a_stream_or_a_game(self):
         controller = self.make()

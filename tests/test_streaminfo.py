@@ -50,6 +50,41 @@ class PeakTest(unittest.TestCase):
         self.assertIsNone(streaminfo.parse_peak(peak(700), 250))
 
 
+def edid(peak_code):
+    """A base block and a CTA extension holding one HDR static metadata block."""
+    block = bytes([0xE6, 6, 5, 1, peak_code, 104, 2])
+    extension = bytes([2, 3, 4 + len(block), 0]) + block
+    return bytes(128) + extension + bytes(128 - len(extension))
+
+
+class DisplayPeakTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def connect(self, name, enabled, data):
+        folder = os.path.join(self.tmp.name, name)
+        os.makedirs(folder)
+        with open(os.path.join(folder, "enabled"), "w") as handle:
+            handle.write("enabled\n" if enabled else "disabled\n")
+        with open(os.path.join(folder, "edid"), "wb") as handle:
+            handle.write(data)
+
+    def test_the_panel_peak_is_read_from_its_edid(self):
+        self.connect("card1-DP-1", False, b"")
+        self.connect("card1-eDP-1", True, edid(143))
+        self.assertEqual(streaminfo.display_peak(self.tmp.name), 1107)
+
+    def test_an_external_display_wins_over_the_panel(self):
+        self.connect("card1-eDP-1", True, edid(143))
+        self.connect("card1-HDMI-A-1", True, edid(96))
+        self.assertEqual(streaminfo.display_peak(self.tmp.name), 400)
+
+    def test_unknown_without_an_hdr_block(self):
+        self.connect("card1-eDP-1", True, bytes(256))
+        self.assertIsNone(streaminfo.display_peak(self.tmp.name))
+
+
 class TailTest(unittest.TestCase):
     def test_reads_only_the_end_and_survives_a_missing_file(self):
         with tempfile.TemporaryDirectory() as folder:
