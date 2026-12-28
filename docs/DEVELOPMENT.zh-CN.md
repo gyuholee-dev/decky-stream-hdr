@@ -20,7 +20,7 @@
 - **插件修改的系统文件只有 `streaming_client` 一个。** 插件始终将原始的 `streaming_client` 以 `streaming_client.real` 的名称保存在同一目录中。当用户删除插件或 Steam 退出时，插件将原文件恢复为原来的名称。
 - **插件考虑到 Steam 的文件检查，决定在 `streaming_client` 位置放置的 shell 脚本（包装脚本）的安装时机，以及原始 `streaming_client` 的恢复时机。** Steam 每次启动都会检查 `streaming_client` 的大小。如果该文件的大小与 Steam 记录的原文件大小不同，Steam 会执行更新，将 `streaming_client` 恢复为原文件后自行重启。如果插件此时立即重新安装包装脚本，Steam 会反复执行同一过程（包装脚本恢复循环），游戏模式可能无法启动。因此，插件在 Steam 退出时先恢复原始的 `streaming_client`，并在 Steam 启动一段时间后才安装包装脚本。
 - **后端以事件驱动方式工作，而不是轮询。** 后端用 `inotify` 检测文件变化，用 `pidfd` 检测进程退出，不使用定时器轮询。只有在 Steam 未运行时，后端才以指数退避（exponential backoff）的方式重新确认 Steam 是否在运行。
-- **插件的所有功能仅用于串流。** 包装脚本只参与 `streaming_client` 的运行。插件在串流开始时应用色彩调整，在串流结束时移除。因此插件的功能不影响本地游戏。
+- **插件的所有功能仅用于串流。** 包装脚本只参与 `streaming_client` 的运行。插件在串流开始时应用色彩调整，在串流结束时移除。因此插件的功能不影响本地游戏。当串流仍然存在而另一个游戏来到前台时（在运行中的串流之上启动了另一个游戏），后端也会解除色彩调整。
 - **插件只在游戏模式下工作。** 在 Steam 不经由 gamescope 运行的桌面模式（包括大屏幕模式）下，插件不安装包装脚本，如果包装脚本仍存在，则恢复原始的 `streaming_client`。在该模式下，插件不进行色彩调整、LSFG-VK 设置更改、安全模式按键检测、选项更改和弹出通知显示，面板上只显示提示文字。如果 Steam 进程的环境中没有 `GAMESCOPE_WAYLAND_DISPLAY`，后端判定为桌面模式。
 - **插件将选项定义集中在一处。** 插件选项的范围、步长、默认值以及串流中是否锁定只写在 `py_modules/streamhdr/options.json` 中，前端、后端和浏览器模拟页面共同读取该文件。
 
@@ -65,7 +65,7 @@
 9. **安装时机：** 插件只在 Steam 运行时安装包装脚本。当可以确定 `streaming_client` 处于原始状态时（插件加载时即为原文件，或 Steam 退出时插件已将其恢复），插件在 Steam 启动 15 秒后安装包装脚本。像强制断电那样 Steam 可能在包装脚本仍存在的情况下启动时，插件考虑到 Steam 恢复 `streaming_client` 并重启所需的时间，等待 30 秒。即使用户在这段等待时间内从面板更改选项，插件也不立即安装包装脚本，只保存设置。当包装脚本和注入库已安装，且没有错误、未处于安全模式时，插件判定为“已就绪”。
 10. **Steam 退出时恢复：** 后端用 `pidfd` 监视 `steamrt64/steam` 进程，在 Steam 的顶层客户端退出时立即恢复原始的 `streaming_client`。像退出游戏时一同结束的进程那样，由正在运行的 Steam 客户端启动的子进程，其父进程仍然存活，因此后端不将其退出视为 Steam 退出。因为如果后端看到子进程退出就恢复原文件，会在 Steam 仍在运行时移除包装脚本。这种情况下，插件在重新安装包装脚本之前的 15 秒内未就绪，期间开始的串流不会应用插件的功能。每当被监视的进程退出，后端都将该进程的父进程和命令行开头记录到日志。每当 Steam 退出，后端还会预约一次包装脚本的安装检查。像桌面模式那样，在原始 `streaming_client` 已经位于原位置的状态下 Steam 退出时，文件不会发生变化，因此如果不预约检查，下一次运行的游戏模式 Steam 就不会安装包装脚本。
 11. **检测串流：** 后端读取包装脚本写入 `stream_event` 文件的内容得知串流开始，串流客户端进程的退出则用 `pidfd` 检测。后端以 `status` 事件将串流的开始和结束传给面板，面板用该信息显示提示框并锁定选项。为了找到在包装脚本安装之前开始的串流，后端用 `inotify` 检测 `streaming_client` 文件被打开。当文件被打开时，后端在 1 秒后确认运行中的串流客户端的库列表里是否有注入库。如果没有注入库，后端将 `status` 的 `stream` 报告为“未应用”（`missed`），该进程的退出同样用 `pidfd` 检测。后端将在桌面模式下运行的串流客户端排除在检测对象之外。
-12. **色彩调整：** 后端根据 Contrast、Gamma、Saturation 的值和 Content Brightness 的变化量（增益）生成 17×17×17 的 3D LUT（`.cube`），并用 `xprop` 将该 LUT 指定到 gamescope 的 `GAMESCOPE_COLOR_LOOK_PQ` 属性。后端为每种设置组合写入一个 `look_pq_v5_s###_c###_g###_p###_b###_m#####.cube` 文件，并删除未使用的文件。Contrast、Gamma、Saturation 的范围为 0～100，50 表示不做任何更改。Gamma 将黑色与显示器峰值亮度之间的 PQ 信号中点在该区间的 25% 到 75% 之间上移（大于 50）或下移，并使幂函数曲线通过该中点。Contrast 是 PQ 信号上以 Content Brightness 的 13% 为中间调中心的 S 形曲线，其斜率的取值使每一格带来相同幅度的画面变化。两条曲线只作用于亮度，黑色和显示器峰值亮度的位置保持不变。后端从显示器的 EDID 读取峰值亮度，显示器未提供时使用 1000 nits。当 Contrast、Gamma、Saturation 均为默认值且增益为 1 时，后端移除该属性。色彩调整需要 `xprop`（SteamOS 默认包含）。没有 `xprop` 时，插件无法应用色彩调整和串流中的 Content Brightness 更改，并显示错误框。不过，HDR 串流本身以及串流开始时应用 Content Brightness 不需要 `xprop`。
+12. **色彩调整：** 后端根据 Contrast、Gamma、Saturation 的值和 Content Brightness 的变化量（增益）生成 17×17×17 的 3D LUT（`.cube`），并用 `xprop` 将该 LUT 指定到 gamescope 的 `GAMESCOPE_COLOR_LOOK_PQ` 属性。后端为每种设置组合写入一个 `look_pq_v5_s###_c###_g###_p###_b###_m#####.cube` 文件，并删除未使用的文件。Contrast、Gamma、Saturation 的范围为 0～100，50 表示不做任何更改。Gamma 将黑色与显示器峰值亮度之间的 PQ 信号中点在该区间的 25% 到 75% 之间上移（大于 50）或下移，并使幂函数曲线通过该中点。Contrast 是 PQ 信号上以 Content Brightness 的 13% 为中间调中心的 S 形曲线，其斜率的取值使每一格带来相同幅度的画面变化。两条曲线只作用于亮度，黑色和显示器峰值亮度的位置保持不变。后端从显示器的 EDID 读取峰值亮度，显示器未提供时使用 1000 nits。当 Contrast、Gamma、Saturation 均为默认值且增益为 1 时，后端移除该属性。色彩调整需要 `xprop`（SteamOS 默认包含）。没有 `xprop` 时，插件无法应用色彩调整和串流中的 Content Brightness 更改，并显示错误框。不过，HDR 串流本身以及串流开始时应用 Content Brightness 不需要 `xprop`。串流期间，后端用 `xprop -spy` 读取 gamescope 的 `GAMESCOPE_FOCUSED_APP_GFX`、`GAMESCOPE_FOCUSABLE_WINDOWS` 属性和 `CAPTUREHDR_HDR_VIEW` 属性。当前台游戏与串流窗口的游戏（PID 为串流客户端 PID 的窗口所属游戏）不同，或 CaptureHDR 插件显示其 HDR 截图查看器时（`CAPTUREHDR_HDR_VIEW = 1`），后端解除色彩调整 LUT，两个条件都消失后重新应用。当 Steam 界面在前台，或找不到串流窗口时，后端保持色彩调整。
 13. **分析工具：** 插件通过 gamescope 的 `GAMESCOPE_DEBUG_HDR_HEATMAP`、`GAMESCOPE_RESHADE_EFFECT`（`lilium__hdr_analysis.fx`）属性开启和关闭 HDR 调试可视化。用户开启的可视化在串流开始时应用，在串流结束时移除。后端从串流客户端日志（`/tmp/streaming_client.log`）、Steam 的 `console-linux.txt` 和 `host_gamut` 文件读取串流信息。
 14. **防止反复恢复：** 如果 Steam 在 10 分钟内 3 次将 `streaming_client` 恢复为原文件，插件停止重新安装包装脚本并显示错误框。当用户更改 HDR Streaming 或重新加载插件时，插件重新尝试安装包装脚本。
 15. **安全模式：** 从插件加载或 Steam 退出时起到安装包装脚本之前（最长 5 分钟），后端监视带有音量+键的输入设备（`/dev/input/event*`）。当用户按住音量+键 3 秒以上时，后端创建 `safe_mode` 文件，恢复原始的 `streaming_client`，然后停止事件监视。为了在其他程序 grab 输入设备时仍能察觉按键输入，后端在监视输入设备期间以 1 秒间隔轮询按键状态。当用户解除安全模式时，后端删除 `safe_mode` 文件，并照常开始等待安装包装脚本。
@@ -134,7 +134,7 @@ py_modules/streamhdr/        后端
   events.py                  inotify 和 pidfd 事件（文件变化，串流和 Steam 的开始与结束）
   safemode.py                检测安全模式按键
   look.py                    生成对比度、伽马、饱和度 LUT
-  gamescope.py               读取 gamescope 环境，设置和移除 xprop 属性
+  gamescope.py               读取 gamescope 环境，设置、移除和监视 xprop 属性
   paperwhite.py              Content Brightness 值文件
   lsfg.py                    帧生成可用性判定和 LSFG-VK 专用配置文件
   streaminfo.py              读取分析工具所需的串流信息
