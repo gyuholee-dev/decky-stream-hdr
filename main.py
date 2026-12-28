@@ -10,7 +10,7 @@ import decky
 # Keep them independent of the decky module so they can be unit tested anywhere.
 sys.path.insert(0, os.path.join(decky.DECKY_PLUGIN_DIR, "py_modules"))
 
-from streamhdr import safemode  # noqa: E402
+from streamhdr import gamescope, safemode  # noqa: E402
 from streamhdr.controller import Controller  # noqa: E402
 from streamhdr.events import Events, desktop_mode  # noqa: E402
 from streamhdr.paths import Paths  # noqa: E402
@@ -44,10 +44,10 @@ class Plugin:
         await loop.run_in_executor(None, self.controller.start)
 
         # File and process work is blocking, so every reaction runs off the event loop.
-        def react(function, *args):
+        def react(function, *args, executor=None):
             async def run():
                 try:
-                    await loop.run_in_executor(None, function, *args)
+                    await loop.run_in_executor(executor, function, *args)
                 except Exception as exc:  # keep reacting to later events whatever happens
                     decky.logger.error("Handling an event failed: %s", exc)
 
@@ -63,6 +63,9 @@ class Plugin:
             on_unapplied_end=lambda: react(self.controller.on_missed_stream_ended),
             on_stream_launch=lambda: react(self.controller.on_stream_launched),
             on_client_log=lambda: react(self.controller.on_client_log_changed),
+            view_spy=lambda: gamescope.watch_view(paths.gamescope_env),
+            # In the order the changes happened: the viewer may close right after it opens.
+            on_view=lambda shown: react(self.controller.set_viewer_open, shown, executor=self._option_executor),
             logger=decky.logger,
         )
         self.controller.steam_running = self.events.steam_running

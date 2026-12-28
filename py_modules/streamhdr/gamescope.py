@@ -23,6 +23,10 @@ ENVIRONMENT_FILE = "gamescope-environment"
 # When nothing tells us where gamescope's X server is, use the display that gamescope sessions
 # normally give it (other plugins that talk to gamescope rely on the same value).
 FALLBACK_DISPLAY = ":1"
+# CaptureHDR sets this to 1 on the root window of the first X server while its HDR screenshot viewer is shown. It
+# is only read here: the screenshot already holds the color adjustment, and the look would apply it a second time.
+VIEW_ATOM = "CAPTUREHDR_HDR_VIEW"
+VIEW_DISPLAY = ":0"
 
 
 class GamescopeError(CodedError):
@@ -135,6 +139,23 @@ def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run) ->
     if _analysis_effect_set(env_file, run):  # another effect someone else applied is left alone
         _run_xprop(["-remove", EFFECT_ATOM], env_file, run)
     _set_cardinal(HEATMAP_ATOM, HEATMAPS.get(mode, 0), env_file, run)
+
+
+def watch_view(env_file: str) -> "subprocess.Popen[bytes]":
+    """An xprop that prints the viewer's property now and again on every change of it. The caller ends it."""
+    env = dict(os.environ)
+    env.update(resolve_environment(env_file)[0])
+    env["DISPLAY"] = VIEW_DISPLAY
+    env["LC_ALL"] = "C"
+    # -f creates the name on the X server: without it an xprop started before CaptureHDR first set the property
+    # never reports it. The property itself is not written.
+    command = ["xprop", "-root", "-f", VIEW_ATOM, "32c", "-spy", VIEW_ATOM]
+    return subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+
+
+def parse_view(line: str) -> bool:
+    """True when a line printed by watch_view says that the viewer is shown."""
+    return re.search(r"=\s*1\s*$", line) is not None
 
 
 MODE_CONTROL_ATOM = "GAMESCOPE_XWAYLAND_MODE_CONTROL"

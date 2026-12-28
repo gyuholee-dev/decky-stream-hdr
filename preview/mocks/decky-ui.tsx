@@ -180,6 +180,7 @@ export function SliderField({
   step = 1,
   showValue,
   valueSuffix = "",
+  resetValue,
   disabled,
   onChange,
 }: SliderFieldProps) {
@@ -201,6 +202,15 @@ export function SliderField({
         <div className={cx("mk-slider", disabled && "mk-disabled")} style={{ "--n": normalized } as CSSProperties}>
           <div className="mk-slider-control">
             <div className="mk-slider-track" />
+            {resetValue !== undefined && max > min && (
+              <div className="mk-slider-default" style={{ "--d": (resetValue - min) / (max - min) } as CSSProperties}>
+                <div className="mk-slider-default-tick">
+                  <svg viewBox="0 0 36 36" fill="none">
+                    <path fill="currentColor" d="M17.98 26.54L3.20996 11.77H32.75L17.98 26.54Z" />
+                  </svg>
+                </div>
+              </div>
+            )}
             <div className="mk-slider-handle" />
           </div>
           <SliderHit

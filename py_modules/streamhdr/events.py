@@ -18,8 +18,9 @@ import logging
 import os
 import struct
 import threading
-from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 
+from .gamescope import parse_view
 from .paths import Paths
 
 CLIENT_NAMES = ("streaming_client", "streaming_client.real")
@@ -302,6 +303,8 @@ class Events:
         on_unapplied_end: Callable[[], None] = lambda: None,
         on_stream_launch: Callable[[], None] = lambda: None,
         on_client_log: Callable[[], None] = lambda: None,
+        view_spy: Optional[Callable[[], Any]] = None,
+        on_view: Callable[[bool], None] = lambda shown: None,
     ):
         self._paths = paths
         self._loop = loop
@@ -315,6 +318,10 @@ class Events:
         self._on_unapplied_end = on_unapplied_end
         self._on_stream_launch = on_stream_launch
         self._on_client_log = on_client_log
+        self._view_spy = view_spy  # starts the process that follows the screenshot viewer (gamescope.watch_view)
+        self._on_view = on_view
+        self._view_process: Any = None
+        self._view_text = b""
         self._log_timer: Optional[asyncio.TimerHandle] = None
         self._launch_timer: Optional[asyncio.TimerHandle] = None
         self._unapplied_fd: Optional[int] = None
@@ -364,6 +371,7 @@ class Events:
             self._launch_timer.cancel()
             self._launch_timer = None
         self._watch_client_log(False)
+        self._watch_view(False)
         self._untrack()
         self._forget_unapplied()
         self._streaming = False  # or the next stream after a restart of the watching would go unnoticed
@@ -390,6 +398,36 @@ class Events:
                 return parse_appid(handle.read())
         except OSError:
             return None
+
+    # -- screenshot viewer -----------------------------------------------
+
+    def _watch_view(self, streaming: bool) -> None:
+        """The viewer is followed only while a stream runs: there is no color adjustment to lift otherwise."""
+        process, self._view_process = self._view_process, None
+        if process is not None:
+            self._loop.remove_reader(process.stdout.fileno())
+            process.kill()
+            process.wait()
+            process.stdout.close()
+        if not streaming or self._view_spy is None:
+            return
+        try:
+            self._view_process = self._view_spy()
+        except OSError as exc:
+            self._log.error("Cannot follow the screenshot viewer: %s", exc)
+            return
+        self._view_text = b""
+        self._loop.add_reader(self._view_process.stdout.fileno(), self._read_view)
+
+    def _read_view(self) -> None:
+        data = os.read(self._view_process.stdout.fileno(), 4096)
+        if not data:  # xprop ended, so nothing says any more that the viewer is up
+            self._watch_view(False)
+            self._on_view(False)
+            return
+        *lines, self._view_text = (self._view_text + data).split(b"\n")
+        if lines:
+            self._on_view(parse_view(lines[-1].decode("utf-8", "replace")))
 
     # -- file events -----------------------------------------------------
 
@@ -607,4 +645,5 @@ class Events:
         if streaming != self._streaming:
             self._streaming = streaming
             self._watch_client_log(streaming)
+            self._watch_view(streaming)
             self._on_streaming(streaming)
