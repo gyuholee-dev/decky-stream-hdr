@@ -14,8 +14,8 @@ function MaterialIcon({ svg, color }: { svg: string; color?: string }) {
   return <span style={{ display: "inline-flex", color }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: inline(svg) }} />;
 }
 
-// Plugin list icon, in the same blue as the HDR badge in the panel header.
-export const StreamIcon = () => <MaterialIcon svg={brightnessHighSvg} color="#1a9fff" />;
+// Plugin list icon. It takes the color of the list's text: white, and dark on the focused row.
+export const StreamIcon = () => <MaterialIcon svg={brightnessHighSvg} />;
 export const InfoIcon = () => <MaterialIcon svg={infoSvg} />;
 // The header button that opens Steam's Remote Play settings.
 export const RemotePlayIcon = () => <MaterialIcon svg={castSvg} />;
