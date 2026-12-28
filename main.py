@@ -63,9 +63,9 @@ class Plugin:
             on_unapplied_end=lambda: react(self.controller.on_missed_stream_ended),
             on_stream_launch=lambda: react(self.controller.on_stream_launched),
             on_client_log=lambda: react(self.controller.on_client_log_changed),
-            view_spy=lambda: gamescope.watch_view(paths.gamescope_env),
-            # In the order the changes happened: the viewer may close right after it opens.
-            on_view=lambda shown: react(self.controller.set_viewer_open, shown, executor=self._option_executor),
+            screen_spy=lambda: gamescope.watch_screen(paths.gamescope_env),
+            # In the order the changes happened: what comes up may be gone right after.
+            on_screen=lambda viewer, other_app: react(self.controller.set_screen, viewer, other_app, executor=self._option_executor),
             logger=decky.logger,
         )
         self.controller.steam_running = self.events.steam_running

@@ -52,6 +52,7 @@ class Controller:
         self.streaming = False
         self._overlay_open = False  # Steam's interface covers the screen
         self._viewer_open = False  # a screenshot viewer is shown, which must not be color adjusted
+        self._other_app = False  # a game other than the stream is in front, which must not be color adjusted
         self.missed_stream = False  # a stream that started without the plugin is still running
         self.find_unapplied: Callable[[], bool] = lambda: False  # see Events.watch_unapplied_stream
         self.find_appid: Callable[[], Optional[str]] = lambda: None  # see Events.stream_appid
@@ -200,14 +201,19 @@ class Controller:
             self._overlay_open = bool(open)
             self._apply_input_block()
 
-    def set_viewer_open(self, open: bool) -> None:
-        """The color adjustment is lifted while the screenshot viewer is shown (see gamescope.VIEW_ATOM)."""
+    def set_screen(self, viewer_open: bool, other_app: bool) -> None:
+        """The color adjustment is lifted while something other than the stream is shown: CaptureHDR's screenshot
+        viewer, or a game started over the stream (see gamescope.watch_screen)."""
         with self._lock:
-            if self._viewer_open == bool(open):
+            if (self._viewer_open, self._other_app) == (viewer_open, other_app):
                 return
-            self._viewer_open = bool(open)
-            self.log.info("Screenshot viewer %s", "shown" if open else "closed")
-            if self.streaming:
+            if self._viewer_open != viewer_open:
+                self.log.info("Screenshot viewer %s", "shown" if viewer_open else "closed")
+            if self._other_app != other_app:
+                self.log.info("Another game is in front" if other_app else "The stream is in front again")
+            lifted = self._viewer_open or self._other_app
+            self._viewer_open, self._other_app = viewer_open, other_app
+            if self.streaming and lifted != (viewer_open or other_app):
                 self.apply_look()
 
     def _apply_input_block(self) -> None:
@@ -536,7 +542,7 @@ class Controller:
             self._apply_visualization()
             self._apply_render_size()
         else:
-            self._viewer_open = False
+            self._viewer_open = self._other_app = False
             self._forget_started_paper_white()
             self._restore_render_size()
             self._remove_look()
@@ -641,7 +647,7 @@ class Controller:
         current = self._look()
         self.look_error = None
         try:
-            if current.is_neutral or self._viewer_open:
+            if current.is_neutral or self._viewer_open or self._other_app:
                 self._remove_look()
                 return
             lut = look.ensure_lut(self.paths.luts_dir, current)

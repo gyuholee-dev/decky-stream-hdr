@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .errors import CodedError
 
@@ -26,7 +26,12 @@ FALLBACK_DISPLAY = ":1"
 # CaptureHDR sets this to 1 on the root window of the first X server while its HDR screenshot viewer is shown. It
 # is only read here: the screenshot already holds the color adjustment, and the look would apply it a second time.
 VIEW_ATOM = "CAPTUREHDR_HDR_VIEW"
-VIEW_DISPLAY = ":0"
+# gamescope's own account of the screen, on the same root window: the app whose picture is in front, and a
+# (window, app id, pid) triple for every window that can be.
+FOCUSED_APP_ATOM = "GAMESCOPE_FOCUSED_APP_GFX"
+FOCUSABLE_ATOM = "GAMESCOPE_FOCUSABLE_WINDOWS"
+STEAM_APP_ID = 769  # Steam's own interface
+SCREEN_DISPLAY = ":0"
 
 
 class GamescopeError(CodedError):
@@ -141,21 +146,37 @@ def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run) ->
     _set_cardinal(HEATMAP_ATOM, HEATMAPS.get(mode, 0), env_file, run)
 
 
-def watch_view(env_file: str) -> "subprocess.Popen[bytes]":
-    """An xprop that prints the viewer's property now and again on every change of it. The caller ends it."""
+def watch_screen(env_file: str) -> "subprocess.Popen[bytes]":
+    """An xprop that prints the properties that say what is on screen, now and on every change. The caller ends it."""
     env = dict(os.environ)
     env.update(resolve_environment(env_file)[0])
-    env["DISPLAY"] = VIEW_DISPLAY
+    env["DISPLAY"] = SCREEN_DISPLAY
     env["LC_ALL"] = "C"
     # -f creates the name on the X server: without it an xprop started before CaptureHDR first set the property
     # never reports it. The property itself is not written.
-    command = ["xprop", "-root", "-f", VIEW_ATOM, "32c", "-spy", VIEW_ATOM]
+    command = ["xprop", "-root", "-f", VIEW_ATOM, "32c", "-spy", VIEW_ATOM, FOCUSED_APP_ATOM, FOCUSABLE_ATOM]
     return subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
 
 
-def parse_view(line: str) -> bool:
-    """True when a line printed by watch_view says that the viewer is shown."""
-    return re.search(r"=\s*1\s*$", line) is not None
+def parse_property(line: str) -> Tuple[str, List[int]]:
+    """The name and numbers of a line printed by watch_screen. No numbers when the property is not set."""
+    match = re.match(r"(\w+)(?:\(CARDINAL\) = ([\d, ]+))?", line)
+    if not match:
+        return "", []
+    return match.group(1), [int(value) for value in (match.group(2) or "").replace(",", " ").split()]
+
+
+def viewer_shown(screen: Dict[str, List[int]]) -> bool:
+    return screen.get(VIEW_ATOM) == [1]
+
+
+def other_app_in_front(screen: Dict[str, List[int]], stream_pid: Optional[int]) -> bool:
+    """True when a game other than the stream is in front (Steam lets one be started over a running stream).
+    The stream's app id is read from its own window. Unsure means False, and so does Steam's interface."""
+    triples = screen.get(FOCUSABLE_ATOM, [])
+    stream_apps = {triples[i + 1] for i in range(0, len(triples) - 2, 3) if triples[i + 2] == stream_pid}
+    front = screen.get(FOCUSED_APP_ATOM) or [0]
+    return bool(stream_apps) and front[0] not in stream_apps | {0, STEAM_APP_ID}
 
 
 MODE_CONTROL_ATOM = "GAMESCOPE_XWAYLAND_MODE_CONTROL"
