@@ -1,8 +1,10 @@
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 import unittest.mock
 
 from streamhdr import gamescope
@@ -115,6 +117,29 @@ class XpropTests(unittest.TestCase):
             gamescope.clear_look(self.env_file, self.runner(error=subprocess.TimeoutExpired("xprop", 10)))
 
 
+class EffectFileTests(unittest.TestCase):
+    def test_every_effect_and_texture_is_copied_and_removed(self):
+        with tempfile.TemporaryDirectory() as home:
+            gamescope.install_effects(home)
+            gamescope.install_effects(home)  # over what is there
+            reshade = os.path.join(home, ".local/share/gamescope/reshade")
+            for effect, _ in gamescope.EFFECTS.values():
+                self.assertTrue(os.path.isfile(os.path.join(reshade, "Shaders", effect)), effect)
+            include = os.path.join(reshade, "Shaders/streamhdr/lilium__include")
+            for name in os.listdir(include):
+                with open(os.path.join(include, name), encoding="utf-8", errors="replace") as handle:
+                    for texture in re.findall(r'source\s*=\s*"([^"]+\.png)"', handle.read()):
+                        self.assertTrue(os.path.isfile(os.path.join(reshade, "Textures", texture)), texture)
+            gamescope.remove_effects(home)
+            self.assertFalse(os.path.exists(os.path.join(reshade, "Shaders/streamhdr")))
+
+
+class HeatmapShaderTests(unittest.TestCase):
+    def test_the_effect_has_a_setting(self):  # without one gamescope crashes on it
+        with open(os.path.join(gamescope.SHADER_SOURCE, "Shaders", gamescope.HEATMAP_EFFECT), encoding="utf-8") as handle:
+            self.assertRegex(handle.read(), r"(?m)^uniform ")
+
+
 class VisualizationUpscaleTests(unittest.TestCase):
     def commands(self, mode):
         calls = []
@@ -123,7 +148,8 @@ class VisualizationUpscaleTests(unittest.TestCase):
             calls.append(args)
             return subprocess.CompletedProcess(args, 0, "", "")
 
-        gamescope.set_visualization(mode, "/nonexistent", run)
+        with mock.patch.object(gamescope, "install_effects"):
+            gamescope.set_visualization(mode, "/nonexistent", run)
         return [args for args in calls if args[0] == "gamescopectl"]
 
     def test_preemptive_upscale_is_off_while_a_visualization_is_shown(self):

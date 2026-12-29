@@ -183,6 +183,7 @@ class Controller:
         self._remove_look()
         try:
             wrapper.uninstall(self.paths)
+            self.gs.remove_effects()
             shutil.rmtree(self.paths.luts_dir, ignore_errors=True)
             for path in (self.paths.paper_white, self.paths.safe_mode):
                 if os.path.exists(path):

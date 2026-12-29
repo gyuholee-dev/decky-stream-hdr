@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from streamhdr import gamescope, streaminfo
 
@@ -98,7 +99,7 @@ class TailTest(unittest.TestCase):
 class AtomTest(unittest.TestCase):
     def test_visualization_properties(self):
         calls = []
-        state = {"effect": "", "heatmap": "0"}
+        state = {"effect": ""}
 
         class Result:
             returncode = 0
@@ -114,23 +115,17 @@ class AtomTest(unittest.TestCase):
             calls.append(args)
             if args == [gamescope.EFFECT_ATOM]:
                 return Result('%s(UTF8_STRING) = "%s"\n' % (gamescope.EFFECT_ATOM, state["effect"]))
-            if args == [gamescope.HEATMAP_ATOM]:
-                return Result("%s(CARDINAL) = %s\n" % (gamescope.HEATMAP_ATOM, state["heatmap"]))
             return Result()
 
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gamescope, "install_effects"):
             env = os.path.join(folder, "env")
             with open(env, "w") as handle:
                 handle.write("DISPLAY=:0\n")
-            gamescope.set_visualization("analysis", env, run=run)
-            self.assertEqual(calls[-1][-1], gamescope.ANALYSIS_EFFECT)
-            state["effect"] = gamescope.ANALYSIS_EFFECT
-            state["effect"] = ""
-            for mode, number in (("heatmap", 3), ("heatmap_extended", 1), ("heatmap_classic", 2)):
+            for mode, (effect, technique) in gamescope.EFFECTS.items():
+                del calls[:]
                 gamescope.set_visualization(mode, env, run=run)
-                self.assertEqual(calls[-1][-1], str(number))
-                state["heatmap"] = str(number)
-            state["effect"] = gamescope.ANALYSIS_EFFECT
+                self.assertEqual([call[-1] for call in calls], [str(technique), effect], mode)
+            state["effect"] = gamescope.HEATMAP_EFFECT
             del calls[:]
             gamescope.set_visualization("off", env, run=run)
             self.assertIn(["-remove", gamescope.EFFECT_ATOM], calls)

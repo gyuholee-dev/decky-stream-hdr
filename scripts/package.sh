@@ -28,7 +28,7 @@ fi
 stage=release/stage/decky-stream-hdr
 rm -rf release/stage
 mkdir -p "$stage/bin"
-cp -R dist py_modules "$stage/"
+cp -R dist py_modules shaders "$stage/"
 find "$stage" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp main.py plugin.json package.json LICENSE THIRD_PARTY_NOTICES README.md README.ko.md README.ja.md README.zh-CN.md README.zh-TW.md "$stage/"
 # The documents the README links to, without the screenshot (it only matters on GitHub and would make the zip 15 times larger).

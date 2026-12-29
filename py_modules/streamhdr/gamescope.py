@@ -2,23 +2,31 @@
 from __future__ import annotations
 
 import os
+import pwd
 import re
+import shutil
 import subprocess
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .errors import CodedError
 
 ATOM = "GAMESCOPE_COLOR_LOOK_PQ"
-# HDR visualization over the whole screen: gamescope's own heatmap, or the analysis technique of the Lilium
-# ReShade effect that comes with gamescope.
-HEATMAP_ATOM = "GAMESCOPE_DEBUG_HDR_HEATMAP"
+# HDR visualization over the whole screen: ReShade effects that come with the plugin, run by gamescope's own ReShade.
+# They are copied into the user's effect folder, which gamescope looks in before its own.
 EFFECT_ATOM = "GAMESCOPE_RESHADE_EFFECT"
 TECHNIQUE_ATOM = "GAMESCOPE_RESHADE_TECHNIQUE_IDX"
-ANALYSIS_EFFECT = "lilium__hdr_analysis.fx"
-ANALYSIS_TECHNIQUE = 1
-# The value of the heatmap property for each heatmap, as Steam's "HDR Debug Visualization" setting writes it.
-HEATMAPS = {"heatmap": 3, "heatmap_extended": 1, "heatmap_classic": 2}
-VISUALIZATIONS = ("off", "analysis") + tuple(HEATMAPS)
+EFFECT_FOLDER = "streamhdr"  # ours, under both Shaders and Textures
+ANALYSIS_EFFECT = EFFECT_FOLDER + "/lilium__hdr_analysis.fx"
+HEATMAP_EFFECT = EFFECT_FOLDER + "/heatmaps.fx"
+# The effect and the technique number of each visualization.
+EFFECTS = {
+    "analysis": (ANALYSIS_EFFECT, 1),
+    "heatmap": (HEATMAP_EFFECT, 0),
+    "heatmap_extended": (HEATMAP_EFFECT, 1),
+    "heatmap_classic": (HEATMAP_EFFECT, 2),
+}
+VISUALIZATIONS = ("off",) + tuple(EFFECTS)
+SHADER_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shaders")
 ENVIRONMENT_FILE = "gamescope-environment"
 # When nothing tells us where gamescope's X server is, use the display that gamescope sessions
 # normally give it (other plugins that talk to gamescope rely on the same value).
@@ -122,17 +130,29 @@ def get_look(env_file: str, run: Runner = subprocess.run) -> Optional[str]:
     return match.group(1) if match else None
 
 
-def _get_cardinal(atom: str, env_file: str, run: Runner) -> Optional[int]:
-    match = re.search(r"=\s*(\d+)", _run_xprop([atom], env_file, run))
-    return int(match.group(1)) if match else None
-
-
 def _set_cardinal(atom: str, value: int, env_file: str, run: Runner) -> None:
     _run_xprop(["-f", atom, "32c", "-set", atom, str(value)], env_file, run)
 
 
-def _analysis_effect_set(env_file: str, run: Runner) -> bool:
-    return ANALYSIS_EFFECT in _run_xprop([EFFECT_ATOM], env_file, run)
+def _effect_folders(home: Optional[str]) -> List[Tuple[str, str]]:
+    """(folder in the plugin, folder of the user) for the files of our effects."""
+    home = home or pwd.getpwuid(os.getuid()).pw_dir
+    target = os.path.join(home, ".local", "share", "gamescope", "reshade")
+    return [(os.path.join(SHADER_SOURCE, kind, EFFECT_FOLDER), os.path.join(target, kind, EFFECT_FOLDER))
+            for kind in ("Shaders", "Textures")]
+
+
+def install_effects(home: Optional[str] = None) -> None:
+    try:
+        for source, target in _effect_folders(home):
+            shutil.copytree(source, target, dirs_exist_ok=True)
+    except (OSError, shutil.Error) as exc:
+        raise GamescopeError("effect_failed", "Could not copy the effects: %s" % exc, str(exc))
+
+
+def remove_effects(home: Optional[str] = None) -> None:
+    for _, target in _effect_folders(home):
+        shutil.rmtree(target, ignore_errors=True)
 
 
 def _set_preemptive_upscale(enabled: bool, env_file: str, run: Runner) -> None:
@@ -165,14 +185,13 @@ def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run) ->
 
 
 def _show_visualization(mode: str, env_file: str, run: Runner) -> None:
-    if mode == "analysis":
-        _set_cardinal(HEATMAP_ATOM, 0, env_file, run)
-        _set_cardinal(TECHNIQUE_ATOM, ANALYSIS_TECHNIQUE, env_file, run)
-        _run_xprop(["-f", EFFECT_ATOM, "8u", "-set", EFFECT_ATOM, ANALYSIS_EFFECT], env_file, run)
-        return
-    if _analysis_effect_set(env_file, run):  # another effect someone else applied is left alone
+    if mode in EFFECTS:
+        effect, technique = EFFECTS[mode]
+        install_effects()
+        _set_cardinal(TECHNIQUE_ATOM, technique, env_file, run)
+        _run_xprop(["-f", EFFECT_ATOM, "8u", "-set", EFFECT_ATOM, effect], env_file, run)
+    elif '"%s/' % EFFECT_FOLDER in _run_xprop([EFFECT_ATOM], env_file, run):  # another's effect is left alone
         _run_xprop(["-remove", EFFECT_ATOM], env_file, run)
-    _set_cardinal(HEATMAP_ATOM, HEATMAPS.get(mode, 0), env_file, run)
 
 
 def watch_screen(env_file: str) -> "subprocess.Popen[bytes]":

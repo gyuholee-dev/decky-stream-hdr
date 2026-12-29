@@ -254,6 +254,9 @@ class FakeGamescope:
             raise gamescope.GamescopeError("env_missing", "no gamescope")
         return self.look
 
+    def remove_effects(self):
+        self.calls.append(("remove_effects",))
+
     def set_visualization(self, mode, env_file):
         if self.fail:
             raise gamescope.GamescopeError("env_missing", "no gamescope")
