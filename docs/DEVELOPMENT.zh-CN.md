@@ -66,7 +66,7 @@
 10. **Steam 退出时恢复：** 后端用 `pidfd` 监视 `steamrt64/steam` 进程，在 Steam 的顶层客户端退出时立即恢复原始的 `streaming_client`。像退出游戏时一同结束的进程那样，由正在运行的 Steam 客户端启动的子进程，其父进程仍然存活，因此后端不将其退出视为 Steam 退出。因为如果后端看到子进程退出就恢复原文件，会在 Steam 仍在运行时移除包装脚本。这种情况下，插件在重新安装包装脚本之前的 15 秒内未就绪，期间开始的串流不会应用插件的功能。每当被监视的进程退出，后端都将该进程的父进程和命令行开头记录到日志。每当 Steam 退出，后端还会预约一次包装脚本的安装检查。像桌面模式那样，在原始 `streaming_client` 已经位于原位置的状态下 Steam 退出时，文件不会发生变化，因此如果不预约检查，下一次运行的游戏模式 Steam 就不会安装包装脚本。
 11. **检测串流：** 后端读取包装脚本写入 `stream_event` 文件的内容得知串流开始，串流客户端进程的退出则用 `pidfd` 检测。后端以 `status` 事件将串流的开始和结束传给面板，面板用该信息显示提示框并锁定选项。为了找到在包装脚本安装之前开始的串流，后端用 `inotify` 检测 `streaming_client` 文件被打开。当文件被打开时，后端在 1 秒后确认运行中的串流客户端的库列表里是否有注入库。如果没有注入库，后端将 `status` 的 `stream` 报告为“未应用”（`missed`），该进程的退出同样用 `pidfd` 检测。后端将在桌面模式下运行的串流客户端排除在检测对象之外。
 12. **色彩调整：** 后端根据 Contrast、Gamma、Saturation 的值和 Content Brightness 的变化量（增益）生成 17×17×17 的 3D LUT（`.cube`），并用 `xprop` 将该 LUT 指定到 gamescope 的 `GAMESCOPE_COLOR_LOOK_PQ` 属性。后端为每种设置组合写入一个 `look_pq_v5_s###_c###_g###_p###_b###_m#####.cube` 文件，并删除未使用的文件。Contrast、Gamma、Saturation 的范围为 0～100，50 表示不做任何更改。Gamma 将黑色与显示器峰值亮度之间的 PQ 信号中点在该区间的 25% 到 75% 之间上移（大于 50）或下移，并使幂函数曲线通过该中点。Contrast 是 PQ 信号上以 Content Brightness 的 13% 为中间调中心的 S 形曲线，其斜率的取值使每一格带来相同幅度的画面变化。两条曲线只作用于亮度，黑色和显示器峰值亮度的位置保持不变。后端从显示器的 EDID 读取峰值亮度，显示器未提供时使用 1000 nits。当 Contrast、Gamma、Saturation 均为默认值且增益为 1 时，后端移除该属性。色彩调整需要 `xprop`（SteamOS 默认包含）。没有 `xprop` 时，插件无法应用色彩调整和串流中的 Content Brightness 更改，并显示错误框。不过，HDR 串流本身以及串流开始时应用 Content Brightness 不需要 `xprop`。串流期间，后端用 `xprop -spy` 读取 gamescope 的 `GAMESCOPE_FOCUSED_APP_GFX`、`GAMESCOPE_FOCUSABLE_WINDOWS` 属性和 `CAPTUREHDR_HDR_VIEW` 属性。当前台游戏与串流窗口的游戏（PID 为串流客户端 PID 的窗口所属游戏）不同，或 CaptureHDR 插件显示其 HDR 截图查看器时（`CAPTUREHDR_HDR_VIEW = 1`），后端解除色彩调整 LUT，两个条件都消失后重新应用。当 Steam 界面在前台，或找不到串流窗口时，后端保持色彩调整。
-13. **分析工具：** 插件通过 gamescope 的 `GAMESCOPE_DEBUG_HDR_HEATMAP`、`GAMESCOPE_RESHADE_EFFECT`（`lilium__hdr_analysis.fx`）属性开启和关闭 HDR 调试可视化。用户开启的可视化在串流开始时应用，在串流结束时移除。后端从串流客户端日志（`/tmp/streaming_client.log`）、Steam 的 `console-linux.txt` 和 `host_gamut` 文件读取串流信息。
+13. **分析工具：** 插件通过 gamescope 的 `GAMESCOPE_RESHADE_EFFECT`、`GAMESCOPE_RESHADE_TECHNIQUE_IDX` 属性运行 `shaders/` 中自带的 ReShade 效果，以开启和关闭 HDR 调试可视化。波形与色域视图使用 `lilium__hdr_analysis.fx`，三种热力图使用 `heatmaps.fx`。开启可视化时，后端将着色器复制到 `~/.local/share/gamescope/reshade/` 下的 `Shaders/streamhdr` 和 `Textures/streamhdr`，卸载插件时删除。gamescope 应用没有 uniform 变量的效果时会崩溃，因此每个效果至少需要一个 uniform 变量。显示可视化期间，后端关闭 gamescope 的抢先放大（`upscale_preemptive`）。当前台游戏与串流窗口的游戏不同，或 CaptureHDR 的查看器正在显示时，后端会解除可视化。用户开启的可视化在串流开始时应用，在串流结束时移除。后端从串流客户端日志（`/tmp/streaming_client.log`）、Steam 的 `console-linux.txt` 和 `host_gamut` 文件读取串流信息。
 14. **防止反复恢复：** 如果 Steam 在 10 分钟内 3 次将 `streaming_client` 恢复为原文件，插件停止重新安装包装脚本并显示错误框。当用户更改 HDR Streaming 或重新加载插件时，插件重新尝试安装包装脚本。
 15. **安全模式：** 从插件加载或 Steam 退出时起到安装包装脚本之前（最长 5 分钟），后端监视带有音量+键的输入设备（`/dev/input/event*`）。当用户按住音量+键 3 秒以上时，后端创建 `safe_mode` 文件，恢复原始的 `streaming_client`，然后停止事件监视。为了在其他程序 grab 输入设备时仍能察觉按键输入，后端在监视输入设备期间以 1 秒间隔轮询按键状态。当用户解除安全模式时，后端删除 `safe_mode` 文件，并照常开始等待安装包装脚本。
 16. **弹出通知：** 插件显示三种弹出通知。插件在 Steam 界面显示之后显示安全模式通知和就绪通知（收到 Steam 的服务就绪信号 `App.WaitForServicesInitialized` 5 秒后，没有信号时为 20 秒后）。插件只在加载时启动一次该等待。
@@ -159,6 +159,7 @@ src/                         前端（React、Decky UI）
   missed-toast.ts            未应用通知
   ready-toast.ts             就绪通知
   locales/                   文案（以 en.ts 为基准，ko.ts、ja.ts、zh-CN.ts、zh-TW.ts）
+shaders/                     分析工具的 ReShade 效果和纹理
 backend/                     注入库源码（src/sdl_hdr_shim.c）和构建设置
 preview/                     浏览器模拟页面（使用模仿 Steam UI 的 mock_steam.css）
 scripts/                     package.sh（发布 zip）、install.sh（终端安装）、install-dev.sh（安装到设备）
@@ -183,6 +184,7 @@ docs/                        疑难解答和开发信息文档
 | `~/.local/share/decky-stream-hdr/stream_white` | 当前串流开始时的 Content Brightness |
 | `~/.local/share/decky-stream-hdr/input_block` | 阻断串流输入期间的后端 PID |
 | `~/.local/share/decky-stream-hdr/luts/` | 色彩调整 LUT 文件 |
+| `~/.local/share/gamescope/reshade/{Shaders,Textures}/streamhdr/` | 分析工具的 ReShade 效果和纹理 |
 | `~/homebrew/settings/decky-stream-hdr/settings.json` | 选项值、按游戏配置文件、控制器叠加界面的值 |
 | `~/.config/lsfg-vk/conf.toml` | LSFG-VK 的配置文件（插件只添加 `StreamHDR` 配置文件） |
 

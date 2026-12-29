@@ -66,7 +66,7 @@
 10. **Steam 結束時還原：** 後端以 `pidfd` 監看 `steamrt64/steam` 行程，在 Steam 的最上層用戶端結束時立即還原原始的 `streaming_client`。像結束遊戲時一併終止的行程那樣，由執行中的 Steam 用戶端啟動的子行程，其父行程仍然存在，因此後端不將其結束視為 Steam 結束。因為若後端看到子行程結束就還原原始檔案，會在 Steam 仍執行時拿掉包裝指令稿。這種情況下，外掛程式在重新安裝包裝指令稿之前的 15 秒內未就緒，期間開始的串流不會套用外掛程式的功能。每當被監看的行程結束，後端都將該行程的父行程與命令列開頭記入記錄檔。每當 Steam 結束，後端還會預約一次包裝指令稿的安裝檢查。像桌面模式那樣，在原始 `streaming_client` 已經位於原位置的狀態下 Steam 結束時，檔案不會發生變化，因此若不預約檢查，下一次執行的遊戲模式 Steam 就不會安裝包裝指令稿。
 11. **偵測串流：** 後端讀取包裝指令稿寫入 `stream_event` 檔案的內容得知串流開始，串流用戶端行程的結束則用 `pidfd` 偵測。後端以 `status` 事件將串流的開始與結束傳給面板，面板用此資訊顯示提示方塊並鎖定選項。為了找出在包裝指令稿安裝之前開始的串流，後端用 `inotify` 偵測 `streaming_client` 檔案被開啟。當檔案被開啟時，後端在 1 秒後確認執行中的串流用戶端的函式庫清單裡是否有注入函式庫。若沒有注入函式庫，後端將 `status` 的 `stream` 回報為「未套用」（`missed`），該行程的結束同樣用 `pidfd` 偵測。後端將在桌面模式下執行的串流用戶端排除在偵測對象之外。
 12. **色彩調整：** 後端依 Contrast、Gamma、Saturation 的值與 Content Brightness 的變化量（增益）產生 17×17×17 的 3D LUT（`.cube`），並以 `xprop` 將此 LUT 指定到 gamescope 的 `GAMESCOPE_COLOR_LOOK_PQ` 屬性。後端為每種設定組合寫入一個 `look_pq_v5_s###_c###_g###_p###_b###_m#####.cube` 檔案，並刪除未使用的檔案。Contrast、Gamma、Saturation 的範圍為 0～100，50 表示不做任何變更。Gamma 將黑色與螢幕峰值亮度之間的 PQ 訊號中點在該區間的 25% 到 75% 之間上移（大於 50）或下移，並使冪函數曲線通過該中點。Contrast 是 PQ 訊號上以 Content Brightness 的 13% 為中間調中心的 S 形曲線，其斜率的取值使每一格帶來相同幅度的畫面變化。兩條曲線只作用於亮度，黑色與螢幕峰值亮度的位置維持不變。後端從螢幕的 EDID 讀取峰值亮度，螢幕未提供時使用 1000 nits。當 Contrast、Gamma、Saturation 皆為預設值且增益為 1 時，後端移除該屬性。色彩調整需要 `xprop`（SteamOS 預設包含）。沒有 `xprop` 時，外掛程式無法套用色彩調整與串流中的 Content Brightness 變更，並顯示錯誤方塊。不過，HDR 串流本身以及串流開始時套用 Content Brightness 不需要 `xprop`。串流期間，後端用 `xprop -spy` 讀取 gamescope 的 `GAMESCOPE_FOCUSED_APP_GFX`、`GAMESCOPE_FOCUSABLE_WINDOWS` 屬性和 `CAPTUREHDR_HDR_VIEW` 屬性。當前景遊戲與串流視窗的遊戲（PID 為串流用戶端 PID 的視窗所屬遊戲）不同，或 CaptureHDR 外掛程式顯示其 HDR 螢幕截圖檢視器時（`CAPTUREHDR_HDR_VIEW = 1`），後端解除色彩調整 LUT，兩個條件都消失後重新套用。當 Steam 介面在前景，或找不到串流視窗時，後端保持色彩調整。
-13. **分析工具：** 外掛程式透過 gamescope 的 `GAMESCOPE_DEBUG_HDR_HEATMAP`、`GAMESCOPE_RESHADE_EFFECT`（`lilium__hdr_analysis.fx`）屬性開啟與關閉 HDR 調整可視化。使用者開啟的可視化在串流開始時套用，在串流結束時移除。後端從串流用戶端記錄檔（`/tmp/streaming_client.log`）、Steam 的 `console-linux.txt` 與 `host_gamut` 檔案讀取串流資訊。
+13. **分析工具：** 外掛程式透過 gamescope 的 `GAMESCOPE_RESHADE_EFFECT`、`GAMESCOPE_RESHADE_TECHNIQUE_IDX` 屬性執行 `shaders/` 中內附的 ReShade 效果，以開啟與關閉 HDR 調整可視化。波形與色域檢視使用 `lilium__hdr_analysis.fx`，三種熱度圖使用 `heatmaps.fx`。開啟可視化時，後端將著色器複製到 `~/.local/share/gamescope/reshade/` 下的 `Shaders/streamhdr` 與 `Textures/streamhdr`，解除安裝外掛程式時刪除。gamescope 套用沒有 uniform 變數的效果時會當掉，因此每個效果至少需要一個 uniform 變數。顯示可視化期間，後端關閉 gamescope 的預先升頻（`upscale_preemptive`）。當前景遊戲與串流視窗的遊戲不同，或 CaptureHDR 的檢視器正在顯示時，後端會解除可視化。使用者開啟的可視化在串流開始時套用，在串流結束時移除。後端從串流用戶端記錄檔（`/tmp/streaming_client.log`）、Steam 的 `console-linux.txt` 與 `host_gamut` 檔案讀取串流資訊。
 14. **防止反覆還原：** 若 Steam 在 10 分鐘內 3 次將 `streaming_client` 還原為原始檔案，外掛程式停止重新安裝包裝指令稿並顯示錯誤方塊。當使用者變更 HDR Streaming 或重新載入外掛程式時，外掛程式重新嘗試安裝包裝指令稿。
 15. **安全模式：** 從外掛程式載入或 Steam 結束時起到安裝包裝指令稿之前（最長 5 分鐘），後端監看具有音量＋鍵的輸入裝置（`/dev/input/event*`）。當使用者按住音量＋鍵 3 秒以上時，後端建立 `safe_mode` 檔案，還原原始的 `streaming_client`，然後停止事件監看。為了在其他程式 grab 輸入裝置時仍能察覺按鍵輸入，後端在監看輸入裝置期間以 1 秒間隔輪詢按鍵狀態。當使用者解除安全模式時，後端刪除 `safe_mode` 檔案，並照常開始等待安裝包裝指令稿。
 16. **彈出通知：** 外掛程式顯示三種彈出通知。外掛程式在 Steam 畫面顯示之後顯示安全模式通知與就緒通知（收到 Steam 的服務就緒訊號 `App.WaitForServicesInitialized` 5 秒後，沒有訊號時為 20 秒後）。外掛程式只在載入時啟動一次此等待。
@@ -159,6 +159,7 @@ src/                         前端（React、Decky UI）
   missed-toast.ts            未套用通知
   ready-toast.ts             就緒通知
   locales/                   文案（以 en.ts 為基準，ko.ts、ja.ts、zh-CN.ts、zh-TW.ts）
+shaders/                     分析工具的 ReShade 效果與材質
 backend/                     注入函式庫原始碼（src/sdl_hdr_shim.c）與建置設定
 preview/                     瀏覽器模擬頁面（使用模仿 Steam UI 的 mock_steam.css）
 scripts/                     package.sh（發行 zip）、install.sh（終端機安裝）、install-dev.sh（安裝到裝置）
@@ -183,6 +184,7 @@ docs/                        疑難排解與開發資訊文件
 | `~/.local/share/decky-stream-hdr/stream_white` | 目前串流開始時的 Content Brightness |
 | `~/.local/share/decky-stream-hdr/input_block` | 阻擋串流輸入期間的後端 PID |
 | `~/.local/share/decky-stream-hdr/luts/` | 色彩調整 LUT 檔案 |
+| `~/.local/share/gamescope/reshade/{Shaders,Textures}/streamhdr/` | 分析工具的 ReShade 效果與材質 |
 | `~/homebrew/settings/decky-stream-hdr/settings.json` | 選項值、個別遊戲設定檔、控制器內嵌介面的值 |
 | `~/.config/lsfg-vk/conf.toml` | LSFG-VK 的設定檔案（外掛程式只加入 `StreamHDR` 設定檔） |
 

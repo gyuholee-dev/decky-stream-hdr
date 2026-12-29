@@ -295,3 +295,45 @@ provides it to the plugin at run time.
 
 Helper functions from tslib by Microsoft (https://github.com/microsoft/tslib) are included in the plugin's
 JavaScript. The 0BSD license places no conditions on its use.
+
+================================================================================
+6. Lilium's HDR shaders (GNU General Public License, version 3)
+================================================================================
+
+The waveform and color gamut view uses the HDR analysis shader of Lilium's HDR shaders by EndlesslyFlowering
+(https://github.com/EndlesslyFlowering/ReShade_HDR_shaders), with its include files and textures, in
+shaders/Shaders/streamhdr and shaders/Textures/streamhdr. It is licensed under the GNU General Public License,
+version 3 (see shaders/LICENSE_Lilium). StreamHDR changed it: the texture paths point into its own folder and
+the information text is drawn 1.5 times larger. The heatmaps in heatmaps.fx follow the formulas of its
+heatmaps.
+
+================================================================================
+7. ReShade.fxh (CC0 1.0)
+================================================================================
+
+shaders/Shaders/streamhdr/ReShade.fxh is the common header of ReShade (https://github.com/crosire/reshade-shaders),
+dedicated to the public domain under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+
+================================================================================
+8. Xbox-GDK-Samples (MIT License)
+================================================================================
+
+A part of Lilium's colour_space.fxh is converted from HDRCommon.hlsli of Microsoft's Xbox-GDK-Samples
+(https://github.com/microsoft/Xbox-GDK-Samples), released under the MIT License:
+
+  Copyright (c) Microsoft Corporation
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files (the "Software"), to deal in the Software without restriction, including
+  without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+  following conditions:
+
+  The above copyright notice and this permission notice shall be included in all copies or substantial
+  portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+  LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+  EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+  IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+  USE OR OTHER DEALINGS IN THE SOFTWARE.
