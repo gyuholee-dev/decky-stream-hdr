@@ -115,5 +115,22 @@ class XpropTests(unittest.TestCase):
             gamescope.clear_look(self.env_file, self.runner(error=subprocess.TimeoutExpired("xprop", 10)))
 
 
+class VisualizationUpscaleTests(unittest.TestCase):
+    def commands(self, mode):
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        gamescope.set_visualization(mode, "/nonexistent", run)
+        return [args for args in calls if args[0] == "gamescopectl"]
+
+    def test_preemptive_upscale_is_off_while_a_visualization_is_shown(self):
+        for mode in gamescope.VISUALIZATIONS:
+            expected = "true" if mode == "off" else "false"
+            self.assertEqual(self.commands(mode), [["gamescopectl", "upscale_preemptive", expected]], mode)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -62,6 +62,27 @@ class ViewerLookTests(WrapperTestCase):
         controller.set_screen(False, False)
         self.assertEqual(self.gs.look, self.lut(75))
 
+    def test_visualization_is_lifted_and_back_after(self):
+        controller = self.make()
+        controller.on_streaming_changed(True)
+        controller.set_visualization("analysis")
+        for viewer, other_app in ((True, False), (False, True)):
+            controller.set_screen(viewer, other_app)
+            self.assertEqual(self.gs.visualization, "off")
+            controller.set_visualization("heatmap")  # chosen while lifted: it waits
+            self.assertEqual(self.gs.visualization, "off")
+            controller.set_screen(False, False)
+            self.assertEqual(self.gs.visualization, "heatmap")
+
+    def test_visualization_waits_when_the_viewer_is_shown_at_the_start(self):
+        controller = self.make()
+        controller.set_visualization("analysis")
+        controller.set_screen(True, False)
+        controller.on_streaming_changed(True)
+        self.assertNotIn("visualization", [call[0] for call in self.gs.calls])
+        controller.set_screen(False, False)
+        self.assertEqual(self.gs.visualization, "analysis")
+
 
 # What the device showed with a local game started over a stream.
 WINDOWS = "GAMESCOPE_FOCUSABLE_WINDOWS(CARDINAL) = 31457333, 769, 52248, 48234497, 3280350, 56091, 6291503, 2909400, 55617"

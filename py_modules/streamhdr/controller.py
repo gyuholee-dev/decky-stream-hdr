@@ -51,8 +51,8 @@ class Controller:
         self.paper_white_error: Optional[Dict[str, Any]] = None
         self.streaming = False
         self._overlay_open = False  # Steam's interface covers the screen
-        self._viewer_open = False  # a screenshot viewer is shown, which must not be color adjusted
-        self._other_app = False  # a game other than the stream is in front, which must not be color adjusted
+        self._viewer_open = False  # a screenshot viewer is shown, which must not be color adjusted or analyzed
+        self._other_app = False  # a game other than the stream is in front, which must not be either
         self.missed_stream = False  # a stream that started without the plugin is still running
         self.find_unapplied: Callable[[], bool] = lambda: False  # see Events.watch_unapplied_stream
         self.find_appid: Callable[[], Optional[str]] = lambda: None  # see Events.stream_appid
@@ -202,8 +202,8 @@ class Controller:
             self._apply_input_block()
 
     def set_screen(self, viewer_open: bool, other_app: bool) -> None:
-        """The color adjustment is lifted while something other than the stream is shown: CaptureHDR's screenshot
-        viewer, or a game started over the stream (see gamescope.watch_screen)."""
+        """The color adjustment and the HDR visualization are lifted while something other than the stream is
+        shown: CaptureHDR's screenshot viewer, or a game started over the stream (see gamescope.watch_screen)."""
         with self._lock:
             if (self._viewer_open, self._other_app) == (viewer_open, other_app):
                 return
@@ -215,6 +215,10 @@ class Controller:
             self._viewer_open, self._other_app = viewer_open, other_app
             if self.streaming and lifted != (viewer_open or other_app):
                 self.apply_look()
+                if viewer_open or other_app:
+                    self._clear_visualization()
+                else:
+                    self._apply_visualization()
 
     def _apply_input_block(self) -> None:
         """Keeps the controller from the host while Steam's interface covers a stream. Only a stream on the second X
@@ -713,7 +717,7 @@ class Controller:
         return self.stream_info()
 
     def _apply_visualization(self) -> None:
-        if self._visualization == "off":
+        if self._visualization == "off" or self._viewer_open or self._other_app:
             return
         self._visualization_set = True  # even when it fails part of the way
         try:

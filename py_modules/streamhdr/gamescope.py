@@ -135,7 +135,36 @@ def _analysis_effect_set(env_file: str, run: Runner) -> bool:
     return ANALYSIS_EFFECT in _run_xprop([EFFECT_ATOM], env_file, run)
 
 
+def _set_preemptive_upscale(enabled: bool, env_file: str, run: Runner) -> None:
+    """gamescope's pre-emptive upscaling (on by default) draws a picture ahead of time, and a visualization
+    over the whole screen is then drawn twice: the heatmaps lose their colors, and the analysis effect is
+    compiled again for every other picture. It is turned off only while a visualization is shown."""
+    variables, _ = resolve_environment(env_file)
+    env = dict(os.environ)
+    env.update(variables)
+    env.pop("LD_LIBRARY_PATH", None)  # Decky's own libraries must not leak into a system tool
+    command = ["gamescopectl", "upscale_preemptive", "true" if enabled else "false"]
+    try:
+        result = run(command, env=env, capture_output=True, text=True, timeout=10)
+    except FileNotFoundError:
+        raise GamescopeError("gamescopectl_missing", "The gamescopectl tool is not installed.")
+    except subprocess.TimeoutExpired:
+        raise GamescopeError("gamescopectl_timeout", "gamescopectl timed out while talking to gamescope.")
+    if result.returncode != 0:
+        detail = (result.stderr or "").strip()
+        raise GamescopeError("gamescopectl_failed", "gamescopectl failed: %s" % detail, detail or None)
+
+
 def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run) -> None:
+    if mode in VISUALIZATIONS and mode != "off":
+        _show_visualization(mode, env_file, run)
+        _set_preemptive_upscale(False, env_file, run)
+    else:
+        _show_visualization("off", env_file, run)
+        _set_preemptive_upscale(True, env_file, run)
+
+
+def _show_visualization(mode: str, env_file: str, run: Runner) -> None:
     if mode == "analysis":
         _set_cardinal(HEATMAP_ATOM, 0, env_file, run)
         _set_cardinal(TECHNIQUE_ATOM, ANALYSIS_TECHNIQUE, env_file, run)

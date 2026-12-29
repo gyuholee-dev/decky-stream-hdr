@@ -108,6 +108,8 @@ class AtomTest(unittest.TestCase):
                 self.stdout = stdout
 
         def run(command, **_):
+            if command[0] != "xprop":  # gamescopectl is checked in test_gamescope
+                return Result()
             args = command[2:]
             calls.append(args)
             if args == [gamescope.EFFECT_ATOM]:
