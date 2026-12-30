@@ -2943,6 +2943,9 @@ void VS_PrepareHdrAnalysis(
 }
 
 
+// StreamHDR: the graphs and measures are placed and drawn as CaptureHDR's viewer does.
+#include "analysis_layout.fxh"
+
 void PS_HdrAnalysis(
   in                  float4 VPos                                  : SV_Position,
   in                  float2 TexCoord                              : TEXCOORD,
@@ -3005,134 +3008,36 @@ void PS_HdrAnalysis(
     }
   }
 
+  // StreamHDR: CaptureHDR's layout instead of Lilium's corners and text overlay (analysis_layout.fxh).
+  const float2 position = VPos.xy;
+  const float margin = ANALYSIS_MARGIN;
+
   if (SHOW_CIE)
   {
-    uint current_x_coord = TexCoord.x * BUFFER_WIDTH;  // expand to actual pixel values
-    uint current_y_coord = TexCoord.y * BUFFER_HEIGHT; // ^
-
-    // draw the diagram in the bottom left corner
-    if (current_x_coord <  CieDiagramTextureDisplaySize.x
-     && current_y_coord >= (BUFFER_HEIGHT - CieDiagramTextureDisplaySize.y))
+    const float2 size = AnalysisCieSize();
+    const float2 inside = position - float2(margin, BUFFER_HEIGHT - margin - size.y);
+    if (all(inside >= 0.f) && all(inside < size))
     {
-      // get coords for the sampler
-      float2 currentSamplerCoords = float2(
-        (current_x_coord + 0.5f) / CieDiagramTextureDisplaySize.x,
-        (current_y_coord - (BUFFER_HEIGHT - CieDiagramTextureDisplaySize.y) + 0.5f) / CieDiagramTextureDisplaySize.y);
-
-#if (CIE_DIAGRAM == CIE_1931)
-  #define CIE_SAMPLER SamplerCie1931Current
-  #define CIE_TRIANGLE_SAMPLER_BT709  SamplerCie1931CspTriangleBt709
-  #define CIE_TRIANGLE_SAMPLER_DCI_P3 SamplerCie1931CspTriangleDciP3
-  #define CIE_TRIANGLE_SAMPLER_BT2020 SamplerCie1931CspTriangleBt2020
-  #define CIE_TRIANGLE_SAMPLER_AP0    SamplerCie1931CspTriangleAp0
-#else
-  #define CIE_SAMPLER SamplerCie1976Current
-  #define CIE_TRIANGLE_SAMPLER_BT709  SamplerCie1976CspTriangleBt709
-  #define CIE_TRIANGLE_SAMPLER_DCI_P3 SamplerCie1976CspTriangleDciP3
-  #define CIE_TRIANGLE_SAMPLER_BT2020 SamplerCie1976CspTriangleBt2020
-  #define CIE_TRIANGLE_SAMPLER_AP0    SamplerCie1976CspTriangleAp0
-#endif
-
-      float3 currentPixelToDisplay =
-        pow(tex2D(CIE_SAMPLER, currentSamplerCoords).rgb, 2.2f) * CIE_DIAGRAM_BRIGHTNESS;
-
-      float3 cspOutlineOverlay = float3(0.f, 0.f, 0.f);
-
-      if (SHOW_CIE_CSP_BT709_OUTLINE)
-      {
-        cspOutlineOverlay +=
-          pow(tex2D(CIE_TRIANGLE_SAMPLER_BT709, currentSamplerCoords).rgb, 2.2f) * CIE_DIAGRAM_BRIGHTNESS;
-      }
-      if (SHOW_CIE_CSP_DCI_P3_OUTLINE)
-      {
-        cspOutlineOverlay +=
-          pow(tex2D(CIE_TRIANGLE_SAMPLER_DCI_P3, currentSamplerCoords).rgb, 2.2f) * CIE_DIAGRAM_BRIGHTNESS;
-      }
-      if (SHOW_CIE_CSP_BT2020_OUTLINE)
-      {
-        cspOutlineOverlay +=
-          pow(tex2D(CIE_TRIANGLE_SAMPLER_BT2020, currentSamplerCoords).rgb, 2.2f) * CIE_DIAGRAM_BRIGHTNESS;
-      }
-#ifdef IS_FLOAT_HDR_CSP
-      if (SHOW_CIE_CSP_AP0_OUTLINE)
-      {
-        cspOutlineOverlay +=
-          pow(tex2D(CIE_TRIANGLE_SAMPLER_AP0, currentSamplerCoords).rgb, 2.2f) * CIE_DIAGRAM_BRIGHTNESS;
-      }
-#endif
-
-      Output = float4(Csp::Map::Bt709Into::MAP_INTO_CSP(currentPixelToDisplay + cspOutlineOverlay), 1.f);
-
-#undef CIE_SAMPLER
-#undef CIE_TRIANGLE_SAMPLER
-
+      Output = float4(Csp::Map::Bt709Into::MAP_INTO_CSP(AnalysisCie(inside, size) * CIE_DIAGRAM_BRIGHTNESS), 1.f);
     }
   }
 
   if (SHOW_BRIGHTNESS_HISTOGRAM)
   {
-
-    uint current_x_coord = TexCoord.x * BUFFER_WIDTH;  // expand to actual pixel values
-    uint current_y_coord = TexCoord.y * BUFFER_HEIGHT; // ^
-
-    // draw the histogram in the bottom right corner
-    if (current_x_coord >= (BUFFER_WIDTH  - BrightnessHistogramTextureDisplaySize.x)
-     && current_y_coord >= (BUFFER_HEIGHT - BrightnessHistogramTextureDisplaySize.y))
+    const float2 size = AnalysisWaveSize();
+    const float2 inside = position - (float2(BUFFER_WIDTH, BUFFER_HEIGHT) - margin - size);
+    if (all(inside >= 0.f) && all(inside < size))
     {
-      // get coords for the sampler
-      float2 currentSamplerCoords = float2(
-        (BrightnessHistogramTextureDisplaySize.x - (BUFFER_WIDTH - current_x_coord)  + 0.5f) / BrightnessHistogramTextureDisplaySize.x,
-        (current_y_coord - (BUFFER_HEIGHT - BrightnessHistogramTextureDisplaySize.y) + 0.5f) / BrightnessHistogramTextureDisplaySize.y);
-
-      float3 currentPixelToDisplay =
-        tex2D(SamplerBrightnessHistogramFinal, currentSamplerCoords).rgb;
-
-      Output = float4(Csp::Map::Bt709Into::MAP_INTO_CSP(currentPixelToDisplay * BRIGHTNESS_HISTOGRAM_BRIGHTNESS), 1.f);
-
+      Output = float4(Csp::Map::Bt709Into::MAP_INTO_CSP(AnalysisWave(inside, size) * BRIGHTNESS_HISTOGRAM_BRIGHTNESS), 1.f);
     }
   }
 
-  if (SHOW_CLL_VALUES
-   || SHOW_CLL_FROM_CURSOR
-   || SHOW_CSPS
-   || SHOW_CSP_FROM_CURSOR)
+  // The box of the measures, only where it is: elsewhere the picture's own colour is left as it is.
+  const float3 box = AnalysisBox(float3(-1.f, -1.f, -1.f), position, TEXT_BRIGHTNESS);
+  if (box.x >= 0.f)
   {
-    float4 overlay;
-    if (TEXT_POSITION == TEXT_POSITION_TOP_LEFT)
-    {
-      if (TexCoord.x <= CurrentActiveOverlayArea.x * STREAMHDR_TEXT_SCALE
-       && TexCoord.y <= CurrentActiveOverlayArea.y * STREAMHDR_TEXT_SCALE)
-      {
-        overlay = tex2D(SamplerTextOverlay, (TexCoord / STREAMHDR_TEXT_SCALE
-                                          * float2(BUFFER_WIDTH, BUFFER_HEIGHT)
-                                          / float2(TEXTURE_OVERLAY_WIDTH, TEXTURE_OVERLAY_HEIGHT))).rgba;
-      }
-    }
-    else
-    {
-      const float left = 1.f - (1.f - CurrentActiveOverlayArea.x) * STREAMHDR_TEXT_SCALE;
-      if (TexCoord.x >= left
-       && TexCoord.y <= CurrentActiveOverlayArea.y * STREAMHDR_TEXT_SCALE)
-      {
-        overlay = tex2D(SamplerTextOverlay, float2(TexCoord.x - left, TexCoord.y) / STREAMHDR_TEXT_SCALE
-                                          * float2(BUFFER_WIDTH, BUFFER_HEIGHT)
-                                          / float2(TEXTURE_OVERLAY_WIDTH, TEXTURE_OVERLAY_HEIGHT)).rgba;
-      }
-    }
-
-    overlay = pow(overlay, 2.2f);
-
-    overlay = float4(Csp::Map::Bt709Into::MAP_INTO_CSP(overlay.rgb * TEXT_BRIGHTNESS),
-#if (ACTUAL_COLOUR_SPACE == CSP_SCRGB)
-                     pow(overlay.a, 1.f / 2.6f)
-#else
-                     overlay.a
-#endif
-                    );
-
-    Output = float4(lerp(Output.rgb, overlay.rgb, overlay.a), 1.f);
+    Output = float4(Csp::Map::Bt709Into::MAP_INTO_CSP(box), 1.f);
   }
-
 }
 
 //technique lilium__HDR_analysis_CLL_OLD

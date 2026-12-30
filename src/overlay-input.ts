@@ -5,6 +5,10 @@ import { setOverlayOpen } from "./api";
 // 1 a notification, 4 the on-screen keyboard (which types into the stream). Anything else covers the stream.
 const NOT_COVERING = [0, 1, 4];
 
+// A select that closes in a Steam menu reports "not covering" for a moment (12 ms measured) although the menu stays
+// open. A button still held would then reach the host, so the end of the covering counts only when it lasts.
+const UNCOVER_DELAY_MS = 150;
+
 // The state is a MobX observable, which MobX keeps under a symbol property of the store: it is subscribed to,
 // so that nothing is read on a timer. Not a public interface: when it cannot be found, nothing is reported.
 function compositionState() {
@@ -37,13 +41,23 @@ export function watchOverlayInput(): () => void {
   let open = false;
   let watched: ReturnType<typeof compositionState> = null;
   let unsubscribe: (() => void) | undefined;
+  let uncovering: ReturnType<typeof setTimeout> | undefined;
 
+  const uncover = () => {
+    uncovering = undefined;
+    void setOverlayOpen((open = false));
+    stopRepeating();
+  };
   const tell = () => {
     const state = watched?.store.m_eLatestCompositionState;
     const now = state !== undefined && !NOT_COVERING.includes(state);
-    if (now === open) return;
-    void setOverlayOpen((open = now));
-    if (!now) stopRepeating();
+    if (now) {
+      clearTimeout(uncovering);
+      uncovering = undefined;
+      if (!open) void setOverlayOpen((open = true));
+    } else if (open && uncovering === undefined) {
+      uncovering = setTimeout(uncover, UNCOVER_DELAY_MS);
+    }
   };
   // Steam may not have built the store yet when the plugin loads, and may build a new one: looked for again
   // whenever a game starts or ends or the focus moves.
@@ -70,6 +84,7 @@ export function watchOverlayInput(): () => void {
   return () => {
     registrations.forEach((registration) => registration?.unregister?.());
     unsubscribe?.();
+    clearTimeout(uncovering);
     if (open) void setOverlayOpen(false);
   };
 }

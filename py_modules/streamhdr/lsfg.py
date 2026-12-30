@@ -107,7 +107,10 @@ def ensure_profile(paths: Paths) -> None:
 
 READY = "ready"
 LS_BRANCH = "lsfg-vk"
-LS_INSTALLED = "4"  # Steam's StateFlags of an installation that is complete and not being updated
+LS_INSTALLED = 4  # Steam's StateFlags of an installation that is complete and not being updated
+# Steam adds this when the game is started in the "lsfg-vk" branch, which has no program to run. The files
+# that frame generation reads are looked at on their own, so it says nothing against them.
+LS_FILES_MISSING = 32
 PROBE_SECONDS = 15
 LAYER_NAMES = {"v1": "VK_LAYER_LS_frame_generation", "v2": "VK_LAYER_LSFGVK_frame_generation"}
 
@@ -219,7 +222,7 @@ def check(paths: Paths, probe: Optional[Probe] = None) -> Check:
     if not record:
         return Check("ls_missing" if not os.path.isfile(dll) else "ls_branch", kind)
     state = _STATE_FLAGS.search(record)
-    if not state or state.group(1) != LS_INSTALLED:
+    if not state or int(state.group(1)) & ~LS_FILES_MISSING != LS_INSTALLED:
         return Check("ls_updating", kind)
     beta = _BETA_KEY.search(record)
     if not beta or beta.group(1) != LS_BRANCH:

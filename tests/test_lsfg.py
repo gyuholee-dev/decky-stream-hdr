@@ -57,6 +57,8 @@ class CheckTests(WrapperTestCase):
 
     def test_lossless_scaling_is_being_updated(self):
         self.assertEqual(self.reason(flags="1026"), "ls_updating")
+        self.assertEqual(self.reason(flags="34"), "ls_updating")
+        self.assertEqual(self.reason(flags="36"), "ready")  # "Files Missing" after the game was started
 
     def test_the_wrong_branch_of_lossless_scaling(self):
         for branch in ("", "beta", "legacy_3.2", "legacy_3.1"):
