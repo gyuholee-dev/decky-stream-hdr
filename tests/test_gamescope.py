@@ -140,6 +140,23 @@ class HeatmapShaderTests(unittest.TestCase):
             self.assertRegex(handle.read(), r"(?m)^uniform ")
 
 
+class AdjustShaderTests(unittest.TestCase):
+    def read(self, *parts):
+        with open(os.path.join(gamescope.SHADER_SOURCE, "Shaders", "streamhdr", *parts), encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_every_effect_has_the_adjustment(self):
+        for name in ("heatmaps.fx", "lilium__hdr_analysis.fx"):
+            self.assertIn('#include "adjust.fxh"', self.read(name), name)
+        sources = re.findall(r'source = "(\w+)"', self.read("adjust.fxh"))
+        self.assertEqual(sorted(sources), sorted(gamescope.NEUTRAL_VALUES))
+
+    def test_the_analysis_reads_only_the_adjusted_picture(self):
+        for name in ("lilium__hdr_analysis.fx", os.path.join("lilium__include", "hdr_analysis.fxh")):
+            code = [line for line in self.read(name).splitlines() if not line.lstrip().startswith("//")]
+            self.assertNotIn("ReShade::BackBuffer", "\n".join(code), name)
+
+
 class VisualizationUpscaleTests(unittest.TestCase):
     def commands(self, mode):
         calls = []
@@ -148,7 +165,7 @@ class VisualizationUpscaleTests(unittest.TestCase):
             calls.append(args)
             return subprocess.CompletedProcess(args, 0, "", "")
 
-        with mock.patch.object(gamescope, "install_effects"):
+        with mock.patch.object(gamescope, "install_effects"), mock.patch.object(gamescope.reshade, "set_uniforms"):
             gamescope.set_visualization(mode, "/nonexistent", run)
         return [args for args in calls if args[0] == "gamescopectl"]
 

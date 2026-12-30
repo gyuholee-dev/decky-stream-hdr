@@ -232,6 +232,7 @@ class FakeGamescope:
     """Records calls instead of talking to gamescope."""
 
     def __init__(self):
+        self.restored = 0
         self.look = None
         self.calls = []
         self.fail = False
@@ -257,11 +258,22 @@ class FakeGamescope:
     def remove_effects(self):
         self.calls.append(("remove_effects",))
 
-    def set_visualization(self, mode, env_file):
+    def set_visualization(self, mode, env_file, values=None):
         if self.fail:
             raise gamescope.GamescopeError("env_missing", "no gamescope")
         self.calls.append(("visualization", mode))
         self.visualization = mode
+        self.values = values
+
+    def restore_preemptive_upscale(self, env_file):
+        if self.fail:
+            raise gamescope.GamescopeError("env_missing", "no gamescope")
+        self.restored += 1
+
+    def clear_stale_visualization(self, env_file):
+        if self.fail:
+            raise gamescope.GamescopeError("env_missing", "no gamescope")
+        return False
 
     def screen_size(self, env_file):
         return self.screen
@@ -603,6 +615,27 @@ class SaturationTests(WrapperTestCase):
         self.gs.fail = True
         controller.on_streaming_changed(True)
         self.assertEqual(controller.status()["look_error"], {"code": "env_missing", "detail": None})
+
+    def test_a_visualization_takes_the_adjustment_over_from_the_table(self):
+        controller = self.make()
+        controller.set_option("saturation", 75)
+        controller.on_streaming_changed(True)
+        controller.set_visualization("heatmap")
+        self.assertIsNone(self.gs.look)  # never both
+        self.assertEqual(self.gs.values["streamhdr_saturation"], 1.5)
+        controller.set_option("saturation", 80)
+        self.assertIsNone(self.gs.look)
+        self.assertEqual(self.gs.values["streamhdr_saturation"], 1.6)
+        controller.set_visualization("off")
+        self.assertEqual(self.gs.look, self.lut(80))
+        self.assertEqual(self.gs.calls[-2:], [("visualization", "off"), ("set", self.lut(80))])
+
+    def test_preemptive_upscaling_is_turned_back_on_at_the_start_of_the_plugin_and_of_a_stream(self):
+        controller = self.make()
+        controller.start()
+        self.assertEqual(self.gs.restored, 1)
+        controller.on_streaming_changed(True)
+        self.assertEqual(self.gs.restored, 2)
 
     def test_stop_clears_the_atom(self):
         controller = self.make()

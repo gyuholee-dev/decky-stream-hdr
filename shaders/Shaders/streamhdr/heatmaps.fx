@@ -7,15 +7,11 @@
  * The colour steps of the heatmap and the classic heatmap are those of gamescope's debug heatmaps
  * (src/shaders/heatmap.h; the classic one follows Microsoft's D2DAdvancedColorImages sample). The extended
  * heatmap is that of Lilium's HDR analysis effect with its 10000 nits range.
+ *
+ * The heatmaps show the picture with the color adjustment (adjust.fxh); their own colors are not adjusted.
  */
 
-#include "ReShade.fxh"
-
-#if (BUFFER_COLOR_SPACE == 3 && BUFFER_COLOR_BIT_DEPTH == 10)
-  #define SOURCE_PQ
-#elif (BUFFER_COLOR_SPACE == 2)
-  #define SOURCE_SCRGB
-#endif
+#include "adjust.fxh"
 
 // The brightness of white in a heatmap. The effect must have at least one setting: gamescope makes a buffer as
 // large as the settings, and with none of them that buffer is empty and gamescope crashes.
@@ -137,20 +133,20 @@ float3 ClassicColour(float y)
 float4 HardPS(float4 position : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
 {
   const float4 pixel = tex2D(ReShade::BackBuffer, texcoord);
-  const float3 nits = SourceNits(pixel.rgb);
+  const float3 nits = SourceNits(StreamHdrAdjust(pixel.rgb));
   HEATMAP(Gamma(HardColour(max(max(max(nits.r, nits.g), nits.b), 0.0))))
 }
 
 float4 ExtendedPS(float4 position : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
 {
   const float4 pixel = tex2D(ReShade::BackBuffer, texcoord);
-  HEATMAP(ExtendedColour(Luminance(SourceNits(pixel.rgb))))
+  HEATMAP(ExtendedColour(Luminance(SourceNits(StreamHdrAdjust(pixel.rgb)))))
 }
 
 float4 ClassicPS(float4 position : SV_Position, float2 texcoord : TEXCOORD) : SV_Target
 {
   const float4 pixel = tex2D(ReShade::BackBuffer, texcoord);
-  HEATMAP(Gamma(ClassicColour(Luminance(SourceNits(pixel.rgb)))))
+  HEATMAP(Gamma(ClassicColour(Luminance(SourceNits(StreamHdrAdjust(pixel.rgb))))))
 }
 
 technique StreamHDR_Heatmap

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from typing import Callable, Dict, List, Optional, Tuple
 
+from . import reshade
 from .errors import CodedError
 
 ATOM = "GAMESCOPE_COLOR_LOOK_PQ"
@@ -18,6 +19,9 @@ TECHNIQUE_ATOM = "GAMESCOPE_RESHADE_TECHNIQUE_IDX"
 EFFECT_FOLDER = "streamhdr"  # ours, under both Shaders and Textures
 ANALYSIS_EFFECT = EFFECT_FOLDER + "/lilium__hdr_analysis.fx"
 HEATMAP_EFFECT = EFFECT_FOLDER + "/heatmaps.fx"
+# adjust.fxh's settings when no color is adjusted.
+NEUTRAL_VALUES = {"streamhdr_gain": 1.0, "streamhdr_slope": 1.0, "streamhdr_gamma": 1.0, "streamhdr_pivot": 26.0,
+                  "streamhdr_peak": 1000.0, "streamhdr_saturation": 1.0}
 # The effect and the technique number of each visualization.
 EFFECTS = {
     "analysis": (ANALYSIS_EFFECT, 1),
@@ -155,10 +159,16 @@ def remove_effects(home: Optional[str] = None) -> None:
         shutil.rmtree(target, ignore_errors=True)
 
 
+def restore_preemptive_upscale(env_file: str, run: Runner = subprocess.run) -> None:
+    """Turns pre-emptive upscaling back on. It stays off in gamescope when the effect goes away without us (the
+    plugin was killed, or something else removed it), and without it a shrunk picture loses FSR's sharpening."""
+    _set_preemptive_upscale(True, env_file, run)
+
+
 def _set_preemptive_upscale(enabled: bool, env_file: str, run: Runner) -> None:
-    """gamescope's pre-emptive upscaling (on by default) draws a picture ahead of time, and a visualization
-    over the whole screen is then drawn twice: the heatmaps lose their colors, and the analysis effect is
-    compiled again for every other picture. It is turned off only while a visualization is shown."""
+    """gamescope's pre-emptive upscaling (on by default) draws a picture ahead of time, and an effect is then
+    applied twice: the color adjustment comes out stronger, the heatmaps lose their colors, and the analysis
+    effect is compiled again for every other picture. It is turned off only while a visualization is shown."""
     variables, _ = resolve_environment(env_file)
     env = dict(os.environ)
     env.update(variables)
@@ -175,23 +185,44 @@ def _set_preemptive_upscale(enabled: bool, env_file: str, run: Runner) -> None:
         raise GamescopeError("gamescopectl_failed", "gamescopectl failed: %s" % detail, detail or None)
 
 
-def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run) -> None:
-    if mode in VISUALIZATIONS and mode != "off":
-        _show_visualization(mode, env_file, run)
-        _set_preemptive_upscale(False, env_file, run)
+def set_visualization(mode: str, env_file: str, run: Runner = subprocess.run,
+                      values: Optional[Dict[str, float]] = None) -> None:
+    """Shows the HDR visualization `mode`, or takes it off. `values` is the color adjustment (look.uniforms), which
+    the effect does itself while it is shown; the color table must not be set then."""
+    if mode in EFFECTS:
+        _show_visualization(mode, values, env_file, run)
     else:
-        _show_visualization("off", env_file, run)
+        if _our_effect(env_file, run) is not None:  # another's effect is left alone
+            _run_xprop(["-remove", EFFECT_ATOM], env_file, run)
         _set_preemptive_upscale(True, env_file, run)
 
 
-def _show_visualization(mode: str, env_file: str, run: Runner) -> None:
-    if mode in EFFECTS:
-        effect, technique = EFFECTS[mode]
+def clear_stale_visualization(env_file: str, run: Runner = subprocess.run) -> bool:
+    """Takes off an effect of this plugin that a previous run left on the screen."""
+    if _our_effect(env_file, run) is None:
+        return False
+    set_visualization("off", env_file, run)
+    return True
+
+
+def _our_effect(env_file: str, run: Runner) -> Optional[str]:
+    match = re.search(r'=\s*"(%s/.*)"' % EFFECT_FOLDER, _run_xprop([EFFECT_ATOM], env_file, run))
+    return match.group(1) if match else None
+
+
+def _show_visualization(mode: str, values: Optional[Dict[str, float]], env_file: str, run: Runner) -> None:
+    effect, technique = EFFECTS[mode]
+    if _our_effect(env_file, run) != effect:  # not for every change of a color value
         install_effects()
-        _set_cardinal(TECHNIQUE_ATOM, technique, env_file, run)
-        _run_xprop(["-f", EFFECT_ATOM, "8u", "-set", EFFECT_ATOM, effect], env_file, run)
-    elif '"%s/' % EFFECT_FOLDER in _run_xprop([EFFECT_ATOM], env_file, run):  # another's effect is left alone
-        _run_xprop(["-remove", EFFECT_ATOM], env_file, run)
+    variables, _ = resolve_environment(env_file)
+    try:  # before the effect, so that no frame has other values
+        reshade.set_uniforms(reshade.socket_path(variables, os.path.dirname(env_file)),
+                             dict(NEUTRAL_VALUES, **(values or {})))
+    except OSError as exc:
+        raise GamescopeError("effect_failed", "Could not set the effect's values: %s" % exc, str(exc))
+    _set_cardinal(TECHNIQUE_ATOM, technique, env_file, run)
+    _set_preemptive_upscale(False, env_file, run)
+    _run_xprop(["-f", EFFECT_ATOM, "8u", "-set", EFFECT_ATOM, effect], env_file, run)  # also what makes it repaint
 
 
 def watch_screen(env_file: str) -> "subprocess.Popen[bytes]":

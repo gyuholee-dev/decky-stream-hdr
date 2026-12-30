@@ -900,7 +900,7 @@ void PS_CalcCllPerPixel(
   {
 #endif //HDR_ANALYSIS_ENABLE
 
-    precise const float3 pixel = tex2D(ReShade::BackBuffer, TexCoord).rgb;
+    precise const float3 pixel = tex2D(StreamHdrAdjusted, TexCoord).rgb;
 
 #if (ACTUAL_COLOUR_SPACE == CSP_SCRGB)
 
@@ -1603,7 +1603,7 @@ void CS_GenerateCieDiagram(uint3 ID : SV_DispatchThreadID)
 
 #endif
 
-      precise const float3 pixel = tex2Dfetch(ReShade::BackBuffer, ID.xy).rgb;
+      precise const float3 pixel = tex2Dfetch(StreamHdrAdjusted, ID.xy).rgb;
 
       if (pixel.r == 0.f
        && pixel.g == 0.f
@@ -1740,7 +1740,7 @@ void PS_CalcCsps(
    || SHOW_CSP_MAP
    || SHOW_CSP_FROM_CURSOR)
   {
-    precise const float3 pixel = tex2D(ReShade::BackBuffer, TexCoord).rgb;
+    precise const float3 pixel = tex2D(StreamHdrAdjusted, TexCoord).rgb;
 
 #if (ACTUAL_COLOUR_SPACE == CSP_SCRGB)
 

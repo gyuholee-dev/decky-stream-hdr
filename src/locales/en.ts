@@ -211,6 +211,7 @@ export const en = {
     xprop_failed: "Couldn't apply the HDR output settings: {detail}",
     wrapper_unstable: "Steam keeps restoring its streaming client, so automatic installation was stopped. Switch HDR Streaming off and on, or reload the plugin.",
     lut_failed: "Couldn't create the LUT file: {detail}",
+    effect_failed: "Couldn't apply the ReShade effect: {detail}",
   } as Record<string, string>,
 };
 

@@ -1,5 +1,9 @@
 #include "lilium__include/colour_space.fxh"
 
+// StreamHDR: the color adjustment comes first, and the analysis is of the adjusted picture.
+#define STREAMHDR_ADJUSTED_TEXTURE
+#include "adjust.fxh"
+
 
 #if (((__RENDERER__ >= 0xB000 && __RENDERER__ < 0x10000) \
    || __RENDERER__ >= 0x20000)                           \
@@ -2949,7 +2953,7 @@ void PS_HdrAnalysis(
   in  nointerpolation uint2  CieDiagramTextureDisplaySize          : CieDiagramTextureDisplaySize,
   in                  float2 CurrentActiveOverlayArea              : CurrentActiveOverlayArea)
 {
-  Output = tex2D(ReShade::BackBuffer, TexCoord).rgba;
+  Output = tex2D(StreamHdrAdjusted, TexCoord).rgba;
 
 
   if (SHOW_CSP_MAP
@@ -3240,6 +3244,13 @@ technique lilium__hdr_analysis
   ui_label = "Lilium's HDR analysis";
 >
 {
+
+  pass StreamHdrAdjust
+  {
+    VertexShader = PostProcessVS;
+     PixelShader = StreamHdrAdjustPS;
+    RenderTarget = StreamHdrAdjustedTexture;
+  }
 
 //CLL
   pass PS_CalcCllPerPixel

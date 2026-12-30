@@ -117,14 +117,15 @@ class AtomTest(unittest.TestCase):
                 return Result('%s(UTF8_STRING) = "%s"\n' % (gamescope.EFFECT_ATOM, state["effect"]))
             return Result()
 
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gamescope, "install_effects"):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gamescope, "install_effects"), \
+                mock.patch.object(gamescope.reshade, "set_uniforms"):
             env = os.path.join(folder, "env")
             with open(env, "w") as handle:
                 handle.write("DISPLAY=:0\n")
             for mode, (effect, technique) in gamescope.EFFECTS.items():
                 del calls[:]
                 gamescope.set_visualization(mode, env, run=run)
-                self.assertEqual([call[-1] for call in calls], [str(technique), effect], mode)
+                self.assertEqual([call[-1] for call in calls][1:], [str(technique), effect], mode)
             state["effect"] = gamescope.HEATMAP_EFFECT
             del calls[:]
             gamescope.set_visualization("off", env, run=run)

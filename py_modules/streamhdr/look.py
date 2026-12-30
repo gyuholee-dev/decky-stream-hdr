@@ -17,7 +17,7 @@ import glob
 import math
 import os
 import threading
-from typing import List, NamedTuple, Sequence
+from typing import Dict, List, NamedTuple, Sequence
 
 from .options import GAMMA_REACH, LOOK_OPTIONS, SPEC
 
@@ -125,6 +125,19 @@ def tone(nits: float, contrast: float, gamma: float, pivot: float, peak: float =
     if contrast != 1.0:
         nits = _s_curve(nits, contrast, pivot * CONTRAST_PIVOT_RATIO, peak)
     return nits
+
+
+def uniforms(look: Look) -> Dict[str, float]:
+    """The same settings for the ReShade effects (adjust.fxh), by their source names. The effects do the adjustment
+    while an HDR visualization is shown, so that it judges the adjusted picture."""
+    return {
+        "streamhdr_gain": look.gain / 100.0,
+        "streamhdr_slope": contrast_slope(look.contrast / 50.0),
+        "streamhdr_gamma": gamma_exponent(look.gamma),
+        "streamhdr_pivot": look.pivot * CONTRAST_PIVOT_RATIO,
+        "streamhdr_peak": float(look.peak),
+        "streamhdr_saturation": look.saturation / 50.0,
+    }
 
 
 def lut_text(

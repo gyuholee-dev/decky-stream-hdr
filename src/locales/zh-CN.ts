@@ -182,5 +182,6 @@ export const zhCN: LocaleStrings = {
     xprop_failed: "无法应用 HDR 输出设置：{detail}",
     wrapper_unstable: "Steam 不断还原其串流客户端，已停止自动安装。请将 HDR Streaming 关闭后再打开，或重新加载插件。",
     lut_failed: "无法创建 LUT 文件：{detail}",
+    effect_failed: "无法应用 ReShade 效果：{detail}",
   },
 };

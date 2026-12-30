@@ -183,5 +183,6 @@ export const ja: LocaleStrings = {
     xprop_failed: "HDR出力の設定を適用できませんでした: {detail}",
     wrapper_unstable: "Steamがストリーミングクライアントを何度も元に戻すため、自動インストールを中止しました。HDR Streamingをオフにしてからオンにするか、プラグインを再読み込みしてください。",
     lut_failed: "LUTファイルを作成できませんでした: {detail}",
+    effect_failed: "ReShadeエフェクトを適用できませんでした: {detail}",
   },
 };

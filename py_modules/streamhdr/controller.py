@@ -91,6 +91,8 @@ class Controller:
             self._restore_client()
             return
         self._clear_stale_look()
+        self._clear_stale_visualization()
+        self._restore_preemptive_upscale()
         if self.safe:
             self._restore_client()
             return
@@ -215,11 +217,7 @@ class Controller:
             lifted = self._viewer_open or self._other_app
             self._viewer_open, self._other_app = viewer_open, other_app
             if self.streaming and lifted != (viewer_open or other_app):
-                self.apply_look()
-                if viewer_open or other_app:
-                    self._clear_visualization()
-                else:
-                    self._apply_visualization()
+                self.apply_picture()
 
     def _apply_input_block(self) -> None:
         """Keeps the controller from the host while Steam's interface covers a stream. Only a stream on the second X
@@ -519,7 +517,7 @@ class Controller:
         """A color option (or the paper white they are centered on) changed: use it now, or get it ready."""
         self.look_error = None
         if self.streaming:
-            self.apply_look()
+            self.apply_picture()
         elif not self._look().is_neutral:
             try:
                 path = look.ensure_lut(self.paths.luts_dir, self._look())  # build it now, not at connect time
@@ -543,8 +541,8 @@ class Controller:
         self.settings.use_game(self.find_appid() if streaming else None)
         if streaming:
             self._stream_paper_white = self._started_paper_white()
-            self.apply_look()
-            self._apply_visualization()
+            self._restore_preemptive_upscale()  # before a visualization, which turns it off
+            self.apply_picture()
             self._apply_render_size()
         else:
             self._viewer_open = self._other_app = False
@@ -648,11 +646,25 @@ class Controller:
         except OSError as exc:
             self.log.error("Could not write the upscaling flag: %s", exc)
 
+    def apply_picture(self) -> None:
+        """Puts the color adjustment and the chosen visualization on the stream's picture. The color table does the
+        adjustment, except while a visualization is shown: its effect does it then, to judge the adjusted picture.
+        Never both, which would apply it twice."""
+        self.look_error = None
+        if self._viewer_open or self._other_app:
+            self._remove_look()
+            self._clear_visualization()
+        elif self._visualization == "off":
+            self._clear_visualization()
+            self.apply_look()
+        else:
+            self._remove_look()
+            self._apply_visualization()
+
     def apply_look(self) -> None:
         current = self._look()
-        self.look_error = None
         try:
-            if current.is_neutral or self._viewer_open or self._other_app:
+            if current.is_neutral:
                 self._remove_look()
                 return
             lut = look.ensure_lut(self.paths.luts_dir, current)
@@ -688,6 +700,20 @@ class Controller:
             except gamescope.GamescopeError as exc:
                 self.log.error("Could not clear the old color table: %s", exc)
 
+    def _clear_stale_visualization(self) -> None:
+        """Remove an effect left behind by a previous run of this plugin."""
+        try:
+            if self.gs.clear_stale_visualization(self.paths.gamescope_env):
+                self.log.info("Cleared an effect left by a previous run")
+        except gamescope.GamescopeError as exc:
+            self.log.info("No effect of a previous run could be cleared: %s", exc)
+
+    def _restore_preemptive_upscale(self) -> None:
+        try:
+            self.gs.restore_preemptive_upscale(self.paths.gamescope_env)
+        except gamescope.GamescopeError as exc:
+            self.log.info("Pre-emptive upscaling could not be turned on: %s", exc)
+
     # -- stream information ------------------------------------------------
 
     def stream_info(self) -> Dict[str, Any]:
@@ -711,19 +737,18 @@ class Controller:
         while one runs, so that local games are not touched. It is not saved: it ends with the plugin."""
         if mode in gamescope.VISUALIZATIONS:
             self._visualization = mode
-            if mode == "off":
-                self._clear_visualization()
-            elif self.streaming:
-                self._apply_visualization()
+            if self.streaming:
+                self.apply_picture()
         return self.stream_info()
 
     def _apply_visualization(self) -> None:
-        if self._visualization == "off" or self._viewer_open or self._other_app:
-            return
+        current = self._look()
+        values = None if current.is_neutral else look.uniforms(current)
         self._visualization_set = True  # even when it fails part of the way
         try:
-            self.gs.set_visualization(self._visualization, self.paths.gamescope_env)
+            self.gs.set_visualization(self._visualization, self.paths.gamescope_env, values=values)
         except gamescope.GamescopeError as exc:
+            self.look_error = exc.info()
             self.log.error("Could not change the HDR visualization: %s", exc)
 
     def _clear_visualization(self) -> None:
