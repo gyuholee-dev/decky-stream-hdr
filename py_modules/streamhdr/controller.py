@@ -550,6 +550,7 @@ class Controller:
             self._restore_render_size()
             self._remove_look()
             self._clear_visualization()
+            self._visualization = "off"  # it was chosen for this stream only
             self.look_error = None  # it was about this stream; the next one tries again
         self._changed()
 
@@ -734,7 +735,7 @@ class Controller:
 
     def _set_visualization_locked(self, mode: str) -> Dict[str, Any]:
         """Chooses the HDR visualization. Like the color adjustment it belongs to the stream: it is drawn only
-        while one runs, so that local games are not touched. It is not saved: it ends with the plugin."""
+        while one runs, so that local games are not touched. It is not saved: it ends with the stream, or with the plugin."""
         if mode in gamescope.VISUALIZATIONS:
             self._visualization = mode
             if self.streaming:

@@ -336,7 +336,9 @@ class StreamInfoTests(WrapperTestCase):
         self.assertEqual(self.gs.visualization, "heatmap")
         controller.on_streaming_changed(False)
         self.assertEqual(self.gs.visualization, "off")
-        self.assertEqual(controller.stream_info()["visualization"], "heatmap")  # the choice stays for the next one
+        self.assertEqual(controller.stream_info()["visualization"], "off")  # the choice ends with the stream
+        controller.on_streaming_changed(True)
+        self.assertEqual(self.gs.visualization, "off")
 
     def test_visualization_is_turned_off_when_the_plugin_unloads(self):
         controller = self.make()
