@@ -303,9 +303,10 @@ JavaScript. The 0BSD license places no conditions on its use.
 The waveform and color gamut view uses the HDR analysis shader of Lilium's HDR shaders by EndlesslyFlowering
 (https://github.com/EndlesslyFlowering/ReShade_HDR_shaders), with its include files and textures, in
 shaders/Shaders/streamhdr and shaders/Textures/streamhdr. It is licensed under the GNU General Public License,
-version 3 (see shaders/LICENSE_Lilium). StreamHDR changed it: the texture paths point into its own folder and
-the information text is drawn 1.5 times larger. The heatmaps in heatmaps.fx follow the formulas of its
-heatmaps.
+version 3 (see shaders/LICENSE_Lilium). StreamHDR changed it: the texture paths point into its own folder, a
+pass applies the plugin's color adjustment before the analysis (adjust.fxh), and the waveform, the color gamut
+diagram and the values are drawn in the plugin's own layout (analysis_layout.fxh). The heatmaps in heatmaps.fx
+follow the formulas of its heatmaps.
 
 ================================================================================
 7. ReShade.fxh (CC0 1.0)
@@ -337,3 +338,11 @@ A part of Lilium's colour_space.fxh is converted from HDRCommon.hlsli of Microso
   EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
   IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
   USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+9. Noto Sans (SIL Open Font License 1.1)
+================================================================================
+
+The text of the values in the waveform and color gamut view is a picture, shaders/Textures/streamhdr/
+analysis_text.png, drawn with Noto Sans Regular and Bold (https://github.com/notofonts/latin-greek-cyrillic),
+licensed under the SIL Open Font License 1.1 (https://openfontlicense.org). The font files are not included.
